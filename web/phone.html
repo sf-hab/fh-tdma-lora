@@ -144,6 +144,10 @@ pre{margin:0;font:12.5px/1.35 ui-monospace,"Cascadia Mono",Menlo,Consolas,monosp
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 label.ck{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}
 label.ck input{min-height:0;width:20px;height:20px}
+#offnet{display:none;background:var(--card);border-bottom:1px solid var(--line);padding:8px 12px;gap:8px;align-items:center;flex-wrap:wrap}
+#offnet.show{display:flex}
+#offnet span{flex:1 1 180px;font-size:14px;font-weight:700}
+nav small{display:block;font-size:11px;font-weight:400;color:var(--mute);line-height:1}
 #err{display:none;background:var(--red);color:#fff;padding:10px 12px;font-size:14px}
 #err.show{display:block}
 #err a{color:#fff}
@@ -168,6 +172,7 @@ dialog::backdrop{background:#0008}
     <div class="l2" id="bandB">Connect to a node to see the net.</div>
     <div class="l3" id="bandC"></div>
   </button>
+  <div id="offnet" role="region" aria-label="Get back on the net"><span id="offT">This node is not on a net.</span><button id="xRejoin" class="pri sm">Rejoin</button><button id="xScout" class="sm">Scout</button></div>
 </header>
 <div id="err"></div>
 <main>
@@ -216,13 +221,13 @@ dialog::backdrop{background:#0008}
       <div class="keys big">
         <button id="oRef">Refresh net<small>status, nodes, links</small></button>
         <button id="oPos">Positions<small>ask everyone's position</small></button>
-        <button id="oRejoin">Rejoin net<small>if this node is on its own</small></button>
+        <button id="oBle">Bluetooth<small id="oBleS">turn on for cable-free use</small></button>
         <button id="oGps">GPS<small>this node's fix</small></button>
         <button id="oSave">Save log<small>for the test report</small></button>
         <button id="oWake">Screen on<small id="oWakeS">off</small></button>
       </div>
       <dl class="gps" id="oGpsB"><dt>GPS</dt><dd>Tap GPS to read it.</dd></dl>
-      <p class="hint">Texts: the Texts tab. Where everyone is: the Map tab. Problems show in the coloured band at the top and on the Net tab.</p>
+      <p class="hint">Rejoin and Scout show under the coloured band when this node is not on a net. Texts: the Texts tab (the node is in text mode while it is open). Where everyone is: the Map tab. Problems show in the coloured band at the top and on the Net tab.</p>
     </div>
 
     <div class="tech-only">
@@ -252,7 +257,7 @@ dialog::backdrop{background:#0008}
       </details>
       <details class="cat"><summary>Messaging <small>texts, voice, audio</small></summary>
         <div class="keys">
-          <button id="kText">Text mode<small id="kTextS">off</small></button>
+          <button id="kText">Texts<small id="kTextS">opens text mode</small></button>
           <button id="kMon">Monitor<small id="kMonS">on/off</small></button>
           <button data-c="audio">Audio<small>mic, PTT</small></button>
           <button data-c="help messaging">Help<small>messaging</small></button>
@@ -307,9 +312,9 @@ dialog::backdrop{background:#0008}
 </main>
 <nav><div role="tablist">
   <button role="tab" data-t="net" aria-selected="true">Net<b id="nOff"></b></button>
-  <button role="tab" data-t="texts" aria-selected="false">Texts<b id="nNew"></b></button>
+  <button role="tab" data-t="texts" aria-selected="false">Texts<b id="nNew"></b><small>text mode</small></button>
   <button role="tab" data-t="map" aria-selected="false">Map</button>
-  <button role="tab" data-t="cmd" aria-selected="false" id="tabCmd">Tools</button>
+  <button role="tab" data-t="cmd" aria-selected="false"><span id="tabCmd">Tools</span><small>command mode</small></button>
   <button role="tab" data-t="log" aria-selected="false">Log</button>
 </div></nav>
 </div>
@@ -479,7 +484,9 @@ class DemoLink {
       'W6MRR-3      3     3  deputy2              0  1A2B3C4D  (me)\r\n' +
       'KJ7XYZ       4     4                       5  9C0D1E2F  3.1 km\r\n' +
       (q ? '' : `N6QRS        5     5                     ${h(Math.max(2, this.age - 30)).padStart(3)}  77AA8899  \r\n`);
-    if (l === 'status') return 'Firmware:  0.34.0\r\nNet call:  W6NET (tag 0x5A)\r\nNet role:  member, mode managed, ID 1A2B3C4D, call W6MRR-3\r\n' +
+    const away = this.rj && Date.now() - this.rj < 20000;   // after rejoin: listening for 20 s
+    if (l === 'status' && away) return 'Firmware:  0.35.0\r\nNet call:  W6NET (tag 0x5A)\r\nNet role:  listening for a net manager, mode managed, ID 1A2B3C4D, call W6MRR-3\r\nTime mode: auto, NOT synced (no sync yet)\r\nTime src:  listening for a time source; GPS PPS none; time steps 2; scouts 3, nets joined 0\r\nHopping:   waiting for time sync, listening on 915.000 MHz, not transmitting\r\nBluetooth: off (set ble on, then reboot)\r\n';
+    if (l === 'status') return 'Firmware:  0.35.0\r\nNet call:  W6NET (tag 0x5A)\r\nNet role:  member, mode managed, ID 1A2B3C4D, call W6MRR-3\r\n' +
       `           address 3, N=8, S0=1234\r\n           my positions: 3  map v7  deputies: 2 3  missed beacons ${this.age > 40 ? 1 : 0}\r\n` +
       'Power:     10 dBm now, max 22 (adaptive, margin 15 dB; farthest KJ7XYZ, path loss 118 dB, needs 9 dBm)\r\nBoard:     chip 41.5 C, battery not measured on this board\r\n' +
       'Band:      915 (FCC Part 15.247 hopping), 127 channels 902.3-927.5 MHz\r\nRadio:     SF7 BW125.0 kHz CR4/5, preamble 8, 57-byte airtime 92.4 ms, TX latency 2300 us\r\n' +
@@ -504,6 +511,7 @@ class DemoLink {
     if (l === 'pos') return 'Me (W6MRR-3): 37.12346 -122.12346 alt 41 m, 0 km/h 000, climb +0.0 m/s, 9 sats\r\nReports: every 120 s at most, sooner on 250 m / 150 m climb / 30 deg turn; 12 sent\r\ncall      addr  lat        lon         alt(m)  km/h  crs  climb   dist      brg  age(s)  rssi\r\n' +
       'W6MRR-9      1   37.12900  -122.12800      55     0  000   +0.0  740 m     327      30    -71\r\nKD2ABC       2   37.13410  -122.13900     612     0  000   +0.0  1.8 km    310      42    -97\r\nKJ7XYZ       4   37.14020  -122.09810      85    48  045   +0.0  3.1 km    051       5   -104\r\n';
     if (l === 'gps') return 'GPS bytes rx: 52311  sentences ok: 803  checksum fail: 0\r\nUTC:  2026-12-11 01:02:03\r\nFix:  yes  lat 37.123456  lon -122.123456  alt 41.0 m\r\nSats: 9  HDOP: 0.9\r\nPPS:  none seen (needs a fix, and PPS wired to GPIO7)\r\n';
+    if (l === 'rejoin') this.rj = Date.now();
     if (l === 'rejoin') return 'Rejoining: dropped this node\'s time and net, listening for a net.\r\n';
     if (l.startsWith('help')) return '-- Network --\r\n  status               net role, time sync and source, radio, texts\r\n  (demo: the rest of help)\r\n';
     if (l === 'text') { this.mode = 'text'; return 'Text mode. Messages go to all nodes in net W6NET (max 200 chars).\r\nTo address one node, start with @ and its call sign, e.g. @W6MRR-2 hello\r\nEach text is acknowledged; you see who heard it. Type exit to leave.\r\n'; }
@@ -575,8 +583,7 @@ function setMode(m) {
   mode = m;
   $('stat').className = link ? (m === 'text' ? 'txm' : 'on') : '';
   $('statT').textContent = link ? `${link.name} · ${m === 'text' ? 'text mode' : m === 'cmd' ? 'command mode' : 'connected'}` : 'Not connected';
-  $('kTextS').textContent = m === 'text' ? 'on: tap to leave' : 'off: tap to enter';
-  $('kText').classList.toggle('act', m === 'text');
+
   $('bConn').textContent = link ? 'Disconnect' : 'Connect';
   $('bConn').className = link ? '' : 'pri';
   redraw();
@@ -612,7 +619,7 @@ function handleLine(line) {
   }
   if (line === '') return;
   if (!kind && /^! /.test(line)) kind = 'e';
-  const quiet = !pm && cur && cur.echoed && !cur.show && !ASYNC.test(line);
+  const quiet = (!pm && cur && cur.echoed && !cur.show && !ASYNC.test(line)) || (Date.now() < modeQuiet && !ASYNC.test(line));
   addLog(line, kind, quiet || (pm && cur && !cur.show && cur.c === pm[2].trim()));
   if (pm) return;                                  // our own echo
   if (cur && cur.echoed && !ASYNC.test(line)) cur.lines.push(line);
@@ -881,6 +888,7 @@ function tsrcText(short) {
 }
 function roleText() {
   const r = st.role || '';
+  if (/listening/.test(r)) return { lvl: 2, word: 'Searching for a net', on: false };
   if (/manager/.test(r)) return { lvl: 0, word: 'Net manager', on: true };
   if (r === 'member') return { lvl: 0, word: 'On net', on: true };
   if (/static/.test(r)) return { lvl: 0, word: 'Static slots', on: true };
@@ -915,7 +923,21 @@ let drawT = null;
 function redraw() { if (!drawT) drawT = setTimeout(() => { drawT = null; drawAll(); }, 60); }
 function drawAll() { drawBand(); drawHealth(); drawNodes(); drawDetail(); }
 
+// Rejoin / Scout under the band whenever this node is not on a net with others.
+function drawOffnet() {
+  let why = '';
+  if (link && st.at) {
+    const r = roleText(), heard = others().some(n => ['on', 'late'].includes(nodeState(n)));
+    if (!r.on) why = r.lvl === 2 ? `${r.word}: not on a net yet.` : `${r.word}…`;
+    else if (!st.synced && st.timeMode !== 'local') why = 'Not synced to the net.';
+    else if (!heard && whoAt) why = 'No other nodes heard: this node may be on a net of its own.';
+  }
+  $('offnet').classList.toggle('show', !!why);
+  $('offT').textContent = why;
+  $('xScout').hidden = !(st.synced && st.hopping);   // scout needs sync and hopping
+}
 function drawBand() {
+  drawOffnet();
   const b = $('band');
   const h = health();
   b.className = h.lvl < 0 ? '' : LVL[h.lvl];
@@ -1008,6 +1030,8 @@ function drawModes() {
   $('kSurv').classList.toggle('act', !!surv.on);
   $('kBleS').textContent = bleOn == null ? 'set ble on/off' : bleOn ? 'on: FH-' + (myCall || 'mycall') : 'off';
   $('kBle').classList.toggle('act', !!bleOn);
+  $('oBleS').textContent = bleOn == null ? 'turn on for cable-free use' : bleOn ? 'on as FH-' + (myCall || 'mycall') + ': tap to turn off' : 'off: tap to turn on';
+  $('oBle').classList.toggle('act', !!bleOn);
 }
 
 /* ---------- node detail ---------- */
@@ -1152,11 +1176,24 @@ function sendText() {
     if (wasCmd) { await sendRaw('text\r'); await waitMode('text'); }
     await sendRaw(line + '\r');
     await sleep(300);
-    if (wasCmd) { await sendRaw('exit\r'); await waitMode('cmd'); }
+    if (wasCmd && wantMode() === 'cmd') { await sendRaw('exit\r'); await waitMode('cmd'); }
   });
 }
 function count() { $('cnt').textContent = `${$('txt').value.length + ($('to').value && !/^@/.test($('txt').value) ? $('to').value.length + 2 : 0)}/200`; }
 
+// The node's mode follows the bottom tabs: text mode on Texts, command mode elsewhere.
+let curTab = 'net', modeQuiet = 0;   // mode switches made by the page are hidden in the log view like auto refresh
+const wantMode = () => curTab === 'texts' ? 'text' : 'cmd';
+function syncMode() {
+  if (!link) return;
+  return queue(async () => {
+    const w = wantMode();
+    if (mode === w) return;
+    modeQuiet = Date.now() + 1500;
+    if (w === 'text') { await sendRaw('text\r'); await waitMode('text'); }
+    else { await sendRaw('\x03'); await waitMode('cmd'); }
+  });
+}
 // Everything the dashboard needs, one command after another.
 let refN = 0;
 function refreshAll(show = false) {
@@ -1166,12 +1203,13 @@ function refreshAll(show = false) {
   if (refN++ % 2 === 0 || show) list.push('pos');
   if (!gpsInfo || refN % 4 === 1 || show) list.push('gps');
   for (const c of list) cmd(c, false);
+  syncMode();                                      // back to text mode if the Texts tab is open
 }
 let refTimer = null;
 function autoRef() {
   clearInterval(refTimer);
   if ($('autoRef').checked) refTimer = setInterval(() => {
-    if (link && mode === 'cmd' && pending === 0 && document.visibilityState === 'visible' && !surv.on) refreshAll();
+    if (link && mode !== '?' && pending === 0 && document.visibilityState === 'visible' && !surv.on) refreshAll();
     else redraw();
   }, 30000);
 }
@@ -1183,6 +1221,8 @@ setInterval(redraw, 5000);
 const isAndroid = /Android/i.test(navigator.userAgent);
 const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IOS_HINT = 'On iPhone, Safari and Chrome have no Bluetooth for web pages: open this page in the free Bluefy browser (App Store), then Connect > Bluetooth. No pairing in iOS Settings.';
+const BLE_STEPS = 'Bluetooth is off on a new board. Turn it on once, over the USB cable: 1. Connect > USB cable. 2. Tools > Bluetooth (or Commands > Diagnostics > Bluetooth), then Turn on and reboot. The board restarts and is saved that way. 3. Unplug, then Connect > Bluetooth and pick FH-<call> in the list. No pairing or PIN. From a PC terminal (PuTTY) the same is: set ble on, then reboot.';
+function bleHelp() { return ask(BLE_STEPS, ['OK'], 0); }
 async function connect(kind) {
   showErr('');
   try {
@@ -1195,7 +1235,7 @@ async function connect(kind) {
   } catch (e) {
     if (e.name === 'NotFoundError') return;        // picker closed
     let hint = '';
-    if (kind === 'ble') hint = ' Check that Bluetooth is on, the node has `set ble on` (then a reboot), and no other phone or app is connected to it.';
+    if (kind === 'ble') hint = ' Check that Bluetooth is on on the phone and no other phone or app is connected to the node. A new board has Bluetooth off: Connect > Bluetooth: how to turn it on.';
     if (/Access denied|claim|SecurityError/i.test(e.message + e.name)) hint = isAndroid ? ' Another app may have the USB port open: close serial terminal apps, unplug and plug the board in again.' : ' On a PC the system driver owns the port: use the Web Serial choice instead.';
     showErr(esc('Could not connect: ' + e.message + '.' + hint));
   }
@@ -1220,10 +1260,12 @@ $('bConn').onclick = async () => {
   if (navigator.usb) opts.push(['USB cable', 'usb']);
   if (navigator.serial) opts.push([navigator.usb ? 'Web Serial port' : 'USB serial port', 'serial']);
   if (!isAndroid) opts.reverse();
-  if (navigator.bluetooth) opts.push(['Bluetooth', 'ble']);
+  if (navigator.bluetooth) opts.push(['Bluetooth', 'ble'], ['Bluetooth: how to turn it on', 'blehelp']);
   opts.push(['Demo node (no board)', 'demo']);
   const i = await ask(opts.length > 1 ? 'Connect how?' : isIOS ? IOS_HINT + ' Try the demo meanwhile?' : 'This browser has no USB or Bluetooth access here. Try the demo?', [...opts.map(o => o[0]), 'Cancel'], 0);
-  if (i < opts.length) connect(opts[i][1]);
+  if (i >= opts.length) return;
+  if (opts[i][1] === 'blehelp') return bleHelp();
+  connect(opts[i][1]);
 };
 
 /* ---------- operator / technician ---------- */
@@ -1268,11 +1310,12 @@ $('oGps').onclick = () => cmd('gps', false);
 $('oSave').onclick = () => download(logText(), 'text/plain', 'fhtdma-log');
 $('oWake').onclick = () => { $('wake').checked = !$('wake').checked; $('wake').onchange({ target: $('wake') }); };
 const rejoin = async () => { if (!link) return showErr('Connect to a node first.'); if (await ask('Rejoin the net? This node drops its time and net and listens for up to about 2 minutes, then joins the net it hears. Use it when the node is on a net of its own.', ['Rejoin', 'Cancel'], 0) === 0) cmd('rejoin'); };
-$('oRejoin').onclick = rejoin; $('kRejoin').onclick = rejoin;
+$('xRejoin').onclick = rejoin; $('kRejoin').onclick = rejoin;
+$('xScout').onclick = () => cmd('scout');
 $('bForget').onclick = () => { for (const n of others()) if (nodeState(n) === 'off') delete roster[n.call]; saveRoster(); redraw(); };
-$('kText').onclick = () => { if (!link) return showErr('Connect to a node first.'); queue(async () => { if (mode === 'text') { await sendRaw('exit\r'); await waitMode('cmd'); } else { await sendRaw('text\r'); await waitMode('text'); } }); };
+$('kText').onclick = () => tab('texts');   // the Texts tab puts the node in text mode
 $('kMon').onclick = () => cmd('set monitor ' + (monitor ? 'off' : 'on'));
-$('kBle').onclick = async () => {
+const bleToggle = async () => {
   if (!link) return showErr('Connect to a node first.');
   const on = !bleOn;
   const msg = on ? 'Turn the Bluetooth terminal on? The board reboots to start it, then shows up as FH-' + (myCall || '<mycall>') + '.'
@@ -1281,6 +1324,7 @@ $('kBle').onclick = async () => {
   await cmd('set ble ' + (on ? 'on' : 'off'));
   cmd('reboot');
 };
+$('kBle').onclick = bleToggle; $('oBle').onclick = bleToggle;
 $('kTest').onclick = () => cmd('test ' + (test ? 'off' : 'on'));
 $('kSurv').onclick = async () => {
   if (surv.on) return cmd('survey off');
@@ -1429,6 +1473,8 @@ $('bMe').onclick = () => {
 };
 
 function tab(t) {
+  curTab = t;
+  if (link && mode !== '?' && mode !== wantMode()) syncMode();
   document.querySelectorAll('nav [data-t]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('cur', s.id === 't-' + t));
   if (t === 'texts') { unread = 0; $('nNew').textContent = ''; window.scrollTo(0, document.body.scrollHeight); }
