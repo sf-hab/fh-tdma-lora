@@ -186,6 +186,13 @@ Summary summary() {
   return m;
 }
 
+bool netOffsetMs(int32_t& ms) {
+  if (s_rawLocal < 0 || !timebase::synced() || timebase::localUs() - s_rawLocal > 5000000) return false;
+  int64_t d = (timebase::toNetwork(s_rawLocal) - s_rawUtcSecs * 1000000LL) / 1000;
+  ms = (int32_t)(d > 32767 ? 32767 : d < -32767 ? -32767 : d);
+  return true;
+}
+
 void printStatus(Print& out) {
   out.printf("GPS bytes rx: %lu  sentences ok: %lu  checksum fail: %lu\r\n",
              (unsigned long)s_bytes, (unsigned long)s_gps.passedChecksum(),

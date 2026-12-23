@@ -10,7 +10,11 @@
 //   $FHB,HELLO,<fw>,<mycall>,<netcall>,<band>     on start, on WHO, every 30 s
 //   $FHB,DIR,<call>,<call>,...                    nodes on the net (same times)
 //   $FHB,TXT,<from>,<seq>,<rssi>,<text>           a new text heard on the net
-//   $FHB,POS,<call>,<lat>,<lon>,<alt m>,<rssi>,<snr>   a position report heard
+//   $FHB,POS,<call>,<lat>,<lon>,<alt m>,<rssi>,<snr>,<sats>,<hdop>,<flags>,<fix unix s>,<pps>,<off ms>
+//                                 a position report heard; flags bit0 GPS fix, bit1 fixed
+//                                 position; pps 0/1 or empty and off empty when the sender
+//                                 is older than 0.35.0 or doesn't know (0.34 and older
+//                                 send only the first six fields)
 //   $FHB,LNK,<reporter>,<part>/<parts>,<call>:<rssi>:<snr>:<pct>,...  part of a link
 //                                 report: what <reporter> hears from each call
 //                                 (part 0 starts a new report; pct -1 = unknown)
@@ -31,7 +35,8 @@ void loop();
 bool enabled();
 void onLine(const char* line);  // terminal: a line starting with $FHB
 void onText(const char* from, uint16_t seq, float rssi, const char* text);
-void onPos(const char* call, double lat, double lon, double altM, float rssi, float snr);
+void onPos(const char* call, double lat, double lon, double altM, float rssi, float snr, uint8_t sats, float hdop,
+           uint8_t flags, uint32_t fixTime, int pps, bool offKnown, int16_t offMs);
 void onLinks(const char* reporter, int part, int parts, const char (*items)[28], int n);
 bool isRemote(const char* call);
 void printStatus(Print& out);

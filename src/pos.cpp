@@ -33,6 +33,7 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t s_ready[PAYLOAD_LEN];
 static volatile bool s_haveReady = false;
 static volatile uint32_t s_sentCount = 0;
+static uint8_t s_timing[TIMING_LEN];  // refreshed by loop(), read by the radio task
 
 static Report s_me = {};       // latest own position
 static Report s_readyRep = {}; // what s_ready holds
@@ -184,8 +185,16 @@ void loop() {
   if (now - lastUpdate < 1000) return;
   lastUpdate = now;
   updateMe();
+  uint8_t tm[TIMING_LEN] = {};
+  int32_t off;
+  if (gps::summary().ppsRecent) tm[0] |= 0x01;
+  if (gps::netOffsetMs(off)) {
+    tm[0] |= 0x02;
+    put16(tm + 1, (uint16_t)(int16_t)off);
+  }
   bool d = due(now);
   portENTER_CRITICAL(&s_mux);
+  memcpy(s_timing, tm, TIMING_LEN);
   if (d) {
     encode(s_me, s_ready);
     s_readyRep = s_me;
@@ -204,6 +213,12 @@ size_t takeReady(uint8_t* buf, size_t max) {
   if (!have) return 0;
   s_sentCount = s_sentCount + 1;
   return PAYLOAD_LEN;
+}
+
+void putTiming(uint8_t* p) {
+  portENTER_CRITICAL(&s_mux);
+  memcpy(p, s_timing, TIMING_LEN);
+  portEXIT_CRITICAL(&s_mux);
 }
 
 // Heard positions -------------------------------------------------------------
@@ -233,7 +248,18 @@ void onPacket(uint8_t src, const uint8_t* p, size_t plen, float rssi, float snr)
   h.snr = snr;
   h.valid = true;
   net::noteCall(src, p + 29);
-  bridge::onPos(h.r.call, h.r.latE7 / 1e7, h.r.lonE7 / 1e7, h.r.altCm / 100.0, rssi, snr);
+  // GPS timing bytes (0.35.0 on): -1 = not sent (older node), else PPS seen 0/1.
+  int pps = -1;
+  bool offKnown = false;
+  int16_t off = 0;
+  if (plen >= TIMING_AT + TIMING_LEN) {
+    uint8_t gf = p[TIMING_AT];
+    pps = gf & 0x01;
+    offKnown = gf & 0x02;
+    off = (int16_t)get16(p + TIMING_AT + 1);
+  }
+  bridge::onPos(h.r.call, h.r.latE7 / 1e7, h.r.lonE7 / 1e7, h.r.altCm / 100.0, rssi, snr, h.r.sats,
+                h.r.hdop10 / 10.0f, h.r.flags, h.r.time, pps, offKnown, off);
   if (!g_settings.posEcho) return;
   const Report& r = h.r;
   double dist = -1, brg = 0;
