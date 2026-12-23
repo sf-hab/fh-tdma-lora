@@ -79,77 +79,101 @@ void printMessage(const char* call, uint8_t src, const char* text) {
   printAsync("[%s/%u] %s", call, src, text);
 }
 
-static void help() {
-  Term.print(
-      "Commands:\r\n"
-      "  help                 this list\r\n"
-      "  status               settings, radio and time status\r\n"
-      "  gps                  GPS time, fix, satellites, PPS\r\n"
-      "  text                 enter text mode (type exit to leave)\r\n"
-      "  test on|off          test mode: send a ping every interval, log what is heard\r\n"
-      "  stats [reset]        per-node packet counts, loss, RSSI, time error\r\n"
-      "  who                  nodes on the net: call, address, slot, last heard, distance\r\n"
-      "  links [call]         link matrix: what every node hears from every other (RSSI/SNR/%)\r\n"
-      "  rejoin               drop this node's time and net, listen ~2 min, join the net heard\r\n"
-      "  scout                listen on the acquisition channel now for other nets (17 s)\r\n"
-      "  pos                  my position and every position report heard (distance, bearing)\r\n"
-      "  scan [all|reset]     idle-time channel survey: busy channels, other LoRa nets\r\n"
-      "  survey on [s] [chan] drive survey: noise on every channel + GPS position as CSV (stops TX)\r\n"
-      "  survey off           end the drive survey, back on the net\r\n"
-      "  audio                mic level, PTT and audio test status\r\n"
-      "  audio loop on|off|ptt|codec  mic to speaker: always, off, while PTT held, or through Codec2\r\n"
-      "  audio tone on|off    1 kHz test tone on the audio output\r\n"
-      "  audio meter on|off   print the mic level twice a second\r\n"
-      "  audio mic left|right I2S channel for the mic (L/R pin to GND = left)\r\n"
-      "  audio gain <dB>      output level for tone and loopback, -40 to 30 (saved)\r\n"
-      "  audio micgain <dB>   mic gain before Codec2, -10 to 30 (saved, default 12)\r\n"
-      "  set                  show all settings\r\n"
-      "  set call <CALL>      net call sign (all nodes in a net must match)\r\n"
-      "  set group <CALL>|off orthogonal nets: shared group call seeds the hops (off = independent)\r\n"
-      "  set netnum <0-9>     orthogonal nets: this net's number in the group (each net its own)\r\n"
-      "  set band <band>      915 (Part 15, default) | 33cm | 70cm (Part 97 amateur, needs mycall)\r\n"
-      "  set mycall <CALL>    this node's own call sign, 1-8 chars, e.g. KD2ABC-7 (unique)\r\n"
-      "  set netmode <mode>   managed (net manager assigns slots) | static (slot = id)\r\n"
-      "  set listen <s>       seconds to listen for a manager before starting a net\r\n"
-      "  set n <2-256>        starting N if this node starts the net (static: N for all)\r\n"
-      "  set id <0..N-1>      static mode only: node ID = slot (unique per node)\r\n"
-      "  set hop on|off       TDMA + frequency hopping (needs time auto or gps)\r\n"
-      "  set ch <0-126>       fixed channel when hop is off, and time acquisition channel\r\n"
-      "  set power <dBm>      maximum TX power, 2..17 (SX1276) or -9..22 (SX1262)\r\n"
-      "  set interval <ms>    test ping interval when hop is off (200-60000)\r\n"
-      "  set time <mode>      auto (GPS, else follow or be the time source) | gps | local\r\n"
-      "  set gps <rx> [tx] [pps]  GPS pins (rx = pin wired to GPS TX); reboot to apply\r\n"
-      "  set voice on|off     PTT sends Codec2 voice to the net\r\n"
-      "  set codec <rate>     Codec2 bit rate: 2400 (default), 1600 or 1200\r\n"
-      "  set stationid <how>  ham bands: both (CW + RTTY, default) | cw | fsk | lora (packet only)\r\n"
-      "  set idfreq <MHz>     CW/RTTY ID frequency, or 'default' (the fixed channel)\r\n"
-      "  set posint <s>       position report at least every s seconds (10-3600, 0 = off)\r\n"
-      "  set posecho <how>    received reports on the terminal: line | csv | off\r\n"
-      "  set retries <n>      resend an unacknowledged text up to n times (0-5, default 2)\r\n"
-      "  set apc on|off       adaptive TX power: just enough for the farthest node (default on)\r\n"
-      "  set apcmargin <dB>   adaptive power: margin above sensitivity, 5-40 (default 15)\r\n"
-      "  set powersave on|off balloon/tracker: radio sleeps in unneeded slots, CPU 80 MHz, OLED off,\r\n"
-      "                       GPS power save mode (not in time mode gps)\r\n"
-      "  set freq <MHz>|hop   ham bands: TDMA on one channel (the home channel), no hopping; hop = back\r\n"
-      "  set netmove on|off   fixed frequency: manager may move the net to a quieter channel (default on)\r\n"
-      "  set monitor on|off   also show @CALL texts addressed to other nodes (default off)\r\n"
-      "  set bridge on|off    USB serial talks to a Pi bridge program ($FHB lines, no echo or prompt)\r\n"
-      "  set ble on|off       Bluetooth LE terminal (phone page, BLE serial apps); reboot to apply\r\n"
-      "  set lightsleep on|off with powersave: ESP32 light sleep in those slots (not in time mode gps;\r\n"
-      "                       waits 2 min after boot or typing; USB terminal may drop, reboot to reach it)\r\n"
-      "  set bw 125|62.5      LoRa bandwidth; 62.5 needs sf 5 (every node the same)\r\n"
-      "  set base70 <MHz>     70cm: first of the 10 channels (default 433.1)\r\n"
-      "  set sf 7|6|5         spreading factor, same on every node (6/5: SX1262 only, shorter range)\r\n"
-      "  set block <MHz>[-<MHz>]  leave channels of a known transmitter out of the hop set (clear = none)\r\n"
-      "  set unblock <MHz>[-<MHz>]  put them back\r\n"
-      "  set hopadapt on|off  manager skips busy channels in the hop set (default on)\r\n"
-      "  set hopbusy <pct>    skip a channel busy in this % of quiet slots, 5-90 (default 20)\r\n"
-      "  set lbt <dBm>|off    listen before talk: skip own slot if the channel is above dBm (default -90)\r\n"
-      "  set survey on|off    measure idle channels for the scan report (default on)\r\n"
-      "  set pos <lat> <lon> [alt_m]  fixed position (no GPS), or: set pos gps\r\n"
-      "  pinscan              find which GPIO a signal (e.g. GPS TX) is wired to\r\n"
-      "  reboot               restart the board\r\n"
-      "Settings are saved automatically.\r\n");
+// `help` lists every command in five groups; `help <group>` only that group.
+static const char* const HELP_NET =
+    "-- Network --\r\n"
+    "  status               net role, time sync and source, radio, texts\r\n"
+    "  who                  nodes on the net: call, address, slot, last heard, distance\r\n"
+    "  links [call]         link matrix: what every node hears from every other (RSSI/SNR/%)\r\n"
+    "  rejoin               drop this node's time and net, listen ~2 min, join the net heard\r\n"
+    "  scout                listen on the acquisition channel now for other nets (17 s)\r\n"
+    "  set call <CALL>      net call sign (all nodes in a net must match)\r\n"
+    "  set mycall <CALL>    this node's own call sign, 1-8 chars, e.g. KD2ABC-7 (unique)\r\n"
+    "  set group <CALL>|off orthogonal nets: shared group call seeds the hops (off = independent)\r\n"
+    "  set netnum <0-9>     orthogonal nets: this net's number in the group (each net its own)\r\n"
+    "  set netmode <mode>   managed (net manager assigns slots) | static (slot = id)\r\n"
+    "  set listen <s>       seconds to listen for a manager before starting a net\r\n"
+    "  set n <2-256>        starting N if this node starts the net (static: N for all)\r\n"
+    "  set id <0..N-1>      static mode only: node ID = slot (unique per node)\r\n"
+    "  set time <mode>      auto (GPS, else follow or be the time source) | gps | local\r\n"
+    "  set netmove on|off   fixed frequency: manager may move the net to a quieter channel (default on)\r\n"
+    "  set bridge on|off    USB serial talks to a Pi bridge program ($FHB lines, no echo or prompt)\r\n";
+static const char* const HELP_RADIO =
+    "-- Radio --\r\n"
+    "  scan [all|reset]     idle-time channel survey: busy channels, other LoRa nets\r\n"
+    "  survey on [s] [chan] drive survey: noise on every channel + GPS position as CSV (stops TX)\r\n"
+    "  survey off           end the drive survey, back on the net\r\n"
+    "  set band <band>      915 (Part 15, default) | 33cm | 70cm (Part 97 amateur, needs mycall)\r\n"
+    "  set power <dBm>      maximum TX power, 2..17 (SX1276) or -9..22 (SX1262)\r\n"
+    "  set apc on|off       adaptive TX power: just enough for the farthest node (default on)\r\n"
+    "  set apcmargin <dB>   adaptive power: margin above sensitivity, 5-40 (default 15)\r\n"
+    "  set sf 7|6|5         spreading factor, same on every node (6/5: SX1262 only, shorter range)\r\n"
+    "  set bw 125|62.5      LoRa bandwidth; 62.5 needs sf 5 (every node the same)\r\n"
+    "  set hop on|off       TDMA + frequency hopping (needs time auto or gps)\r\n"
+    "  set ch <0-126>       fixed channel when hop is off, and time acquisition channel\r\n"
+    "  set freq <MHz>|hop   ham bands: TDMA on one channel (the home channel), no hopping; hop = back\r\n"
+    "  set base70 <MHz>     70cm: first of the 10 channels (default 433.1)\r\n"
+    "  set block <MHz>[-<MHz>]  leave channels of a known transmitter out of the hop set (clear = none)\r\n"
+    "  set unblock <MHz>[-<MHz>]  put them back\r\n"
+    "  set hopadapt on|off  manager skips busy channels in the hop set (default on)\r\n"
+    "  set hopbusy <pct>    skip a channel busy in this % of quiet slots, 5-90 (default 20)\r\n"
+    "  set lbt <dBm>|off    listen before talk: skip own slot if the channel is above dBm (default -90)\r\n"
+    "  set survey on|off    measure idle channels for the scan report (default on)\r\n"
+    "  set stationid <how>  ham bands: both (CW + RTTY, default) | cw | fsk | lora (packet only)\r\n"
+    "  set idfreq <MHz>     CW/RTTY ID frequency, or 'default' (the fixed channel)\r\n";
+static const char* const HELP_MSG =
+    "-- Messaging --\r\n"
+    "  text                 enter text mode (type exit to leave); @CALL text for one node\r\n"
+    "  set monitor on|off   also show @CALL texts addressed to other nodes (default off)\r\n"
+    "  set retries <n>      resend an unacknowledged text up to n times (0-5, default 2)\r\n"
+    "  set voice on|off     PTT sends Codec2 voice to the net\r\n"
+    "  set codec <rate>     Codec2 bit rate: 2400 (default), 1600 or 1200\r\n"
+    "  audio                mic level, PTT and audio test status\r\n"
+    "  audio loop on|off|ptt|codec  mic to speaker: always, off, while PTT held, or through Codec2\r\n"
+    "  audio tone on|off    1 kHz test tone on the audio output\r\n"
+    "  audio meter on|off   print the mic level twice a second\r\n"
+    "  audio mic left|right I2S channel for the mic (L/R pin to GND = left)\r\n"
+    "  audio gain <dB>      output level for tone and loopback, -40 to 30 (saved)\r\n"
+    "  audio micgain <dB>   mic gain before Codec2, -10 to 30 (saved, default 12)\r\n";
+static const char* const HELP_GPS =
+    "-- GPS and tracking --\r\n"
+    "  gps                  GPS time, fix, satellites, PPS\r\n"
+    "  pos                  my position and every position report heard (distance, bearing)\r\n"
+    "  set posint <s>       position report at least every s seconds (10-3600, 0 = off)\r\n"
+    "  set posecho <how>    received reports on the terminal: line | csv | off\r\n"
+    "  set pos <lat> <lon> [alt_m]  fixed position (no GPS), or: set pos gps\r\n"
+    "  set gps <rx> [tx] [pps]  GPS pins (rx = pin wired to GPS TX); reboot to apply\r\n"
+    "  pinscan              find which GPIO a signal (e.g. GPS TX) is wired to\r\n";
+static const char* const HELP_DIAG =
+    "-- Diagnostics --\r\n"
+    "  set                  show all settings\r\n"
+    "  stats [reset]        per-node packet counts, loss, RSSI, time error\r\n"
+    "  test on|off          test mode: send a ping every interval, log what is heard\r\n"
+    "  set interval <ms>    test ping interval when hop is off (200-60000)\r\n"
+    "  set powersave on|off balloon/tracker: radio sleeps in unneeded slots, CPU 80 MHz, OLED off,\r\n"
+    "                       GPS power save mode (not in time mode gps)\r\n"
+    "  set lightsleep on|off with powersave: ESP32 light sleep in those slots (not in time mode gps;\r\n"
+    "                       waits 2 min after boot or typing; USB terminal may drop, reboot to reach it)\r\n"
+    "  set ble on|off       Bluetooth LE terminal (phone page, BLE serial apps); reboot to apply\r\n"
+    "  reboot               restart the board\r\n";
+
+static void help(const char* group) {
+  struct G { const char* key; const char* alt; const char* text; };
+  static const G groups[] = {{"network", "net", HELP_NET},   {"radio", "rf", HELP_RADIO},
+                             {"messaging", "msg", HELP_MSG}, {"gps", "tracking", HELP_GPS},
+                             {"diagnostics", "diag", HELP_DIAG}};
+  if (group) {
+    for (const G& g : groups)
+      if (!strcasecmp(group, g.key) || !strcasecmp(group, g.alt)) {
+        Term.print(g.text);
+        return;
+      }
+    Term.printf("No help group '%s'. Groups: network, radio, messaging, gps, diagnostics.\r\n", group);
+    return;
+  }
+  Term.print("Commands (help <group> for one group: network, radio, messaging, gps, diagnostics):\r\n");
+  for (const G& g : groups) Term.print(g.text);
+  Term.print("Settings are saved automatically.\r\n");
 }
 
 // Whole-string integer parse: "8x" or "abc" are rejected instead of read as 8 or 0.
@@ -911,7 +935,7 @@ static void runCommand(char* line) {
   char* a4 = strtok(nullptr, " \t");
 
   if (!strcasecmp(cmd, "help") || !strcmp(cmd, "?")) {
-    help();
+    help(a1);
   } else if (!strcasecmp(cmd, "status")) {
     app::printStatus(Term);
   } else if (!strcasecmp(cmd, "pos")) {

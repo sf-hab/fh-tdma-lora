@@ -374,6 +374,7 @@ void printStatus(Print& out) {
   }
   net::printStatus(out);
   apc::printStatus(out);
+  pos::printBoard(out);
   if (g_settings.band == Band::Ham70)
     out.printf("Band:      70cm amateur (Part 97), %u channels %.1f-%.1f MHz, ID: %s%s\r\n", CH70_COUNT,
                ch70BaseMHz(), ch70BaseMHz() + CH_STEP_MHZ * (CH70_COUNT - 1), g_settings.name,

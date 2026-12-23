@@ -3,6 +3,7 @@
 #include "config.h"
 #include "gps.h"
 #include "net.h"
+#include "pmu.h"
 #include "settings.h"
 #include "terminal.h"
 #include <math.h>
@@ -147,7 +148,7 @@ static void updateMe() {
       s_meValid = true;
     }
   }
-  s_me.battMv = 0;
+  s_me.battMv = (uint16_t)pmu::batteryMv();
   s_me.tempDc = chipTempDc();
   strlcpy(s_me.call, g_settings.name, sizeof(s_me.call));
 }
@@ -253,9 +254,26 @@ void onPacket(uint8_t src, const uint8_t* p, size_t plen, float rssi, float snr)
     fmtDist(d, sizeof(d), dist);
     snprintf(where, sizeof(where), ", %s at %03.0f deg", d, brg);
   }
-  terminal::printAsync("[POS %s] %.5f %.5f alt %.0f m%s, %.0f km/h %03.0f, climb %+.1f m/s%s", r.call, r.latE7 / 1e7,
+  // Battery and chip temperature where the sender measures them (at the end, so
+  // readers that stop after the climb rate still work).
+  char board[40] = "";
+  if (r.battMv) snprintf(board, sizeof(board), ", batt %.2f V", r.battMv / 1000.0);
+  if (r.tempDc != INT16_MIN)
+    snprintf(board + strlen(board), sizeof(board) - strlen(board), ", chip %.0f C", r.tempDc / 10.0);
+  terminal::printAsync("[POS %s] %.5f %.5f alt %.0f m%s, %.0f km/h %03.0f, climb %+.1f m/s%s%s", r.call, r.latE7 / 1e7,
                        r.lonE7 / 1e7, r.altCm / 100.0, r.flags & 0x02 ? " (fixed)" : "", r.speedCms * 0.036,
-                       r.courseCdeg / 100.0, r.climbCms / 100.0, where);
+                       r.courseCdeg / 100.0, r.climbCms / 100.0, where, board);
+}
+
+void printBoard(Print& out) {
+  int mv = pmu::batteryMv();
+  int16_t t = chipTempDc();
+  out.print("Board:     ");
+  if (t != INT16_MIN) out.printf("chip %.1f C", t / 10.0);
+  else out.print("chip temperature not measured");
+  if (mv) out.printf(", battery %.2f V", mv / 1000.0);
+  else out.print(", battery not measured on this board");
+  out.print("\r\n");
 }
 
 const char* distanceLabel(uint8_t addr) {

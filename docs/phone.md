@@ -70,15 +70,68 @@ Without Bluefy, a BLE UART app gives a plain terminal: **nRF Connect** or
 **Bluefruit Connect** (UART mode), connecting to FH-<mycall>. Commands and output
 are the same; there are no buttons, node list or map.
 
+## Status band
+
+The coloured band under the title is the net at a glance, on every tab:
+
+- **Green**: on a net, synced, every node heard lately.
+- **Amber**: something to check: a node offline or quiet, a weak link, holdover
+  (no time beacon lately), missed manager beacons, or a status reading over 2 min old.
+- **Red**: not on a net (searching, not slotted) or not synced.
+- **Grey**: not connected, or still reading the node.
+
+First line: role and net call (and this node's call and role). Second line: sync
+quality with the last clock correction, and where the time comes from (for example
+`W6MRR-9 (GPS)`, or `own GPS`). Third line: how many nodes are online, which are
+offline, and the first thing to check. Tap the band for the Net tab.
+
+The page keeps this current by running `status`, `who`, `stats` and `links` every
+30 s (and `pos` and `gps` less often) while the node is in command mode. The replies go
+to the log, hidden from view unless you untick **Hide auto refresh** (Save keeps them).
+Untick **Refresh every 30 s** on the Net tab to stop it.
+
 ## Tabs
 
 | Tab | What it does |
 |---|---|
-| Texts | Texts heard on the net and your own, with the delivery result (`heard by`, `delivered to`, `not acknowledged`). Pick a call in the **All** list, or tap a node on the Nodes tab, to send an `@CALL` direct text. Up to 200 characters. |
-| Nodes | The `who` list: call, slot, role, seconds since heard, distance. **Refresh every 30 s** keeps it current. GPS card from `gps`. |
+| Net | Net health: a summary with what to check, and tiles for the net, sync quality, time source, nodes online, packet delivery, radio errors, this node's GPS and its board (chip temperature, battery). Below, every node the page has heard of: green dot online, amber quiet for a while, red ring offline, with link quality, delivery %, RSSI, battery and temperature where known. Tap a node for its detail screen. **Forget offline** clears nodes that are gone for good. |
+| Texts | Texts heard on the net and your own, with the delivery result (`heard by`, `delivered to`, `not acknowledged`). Pick a call in the **All** list, or **Text** on a node's detail screen, to send an `@CALL` direct text. Up to 200 characters. |
 | Map | OpenStreetMap with a pin per node from position reports (`[POS]` lines, `pos`, and this node's `gps` fix), tracks as they move, grey after 10 min unheard. Tap a pin for altitude, speed, age and distance from the phone, and **Text** it. **My phone** adds the phone's own position (allow location), **Ask pos** runs `pos`, **Every 60 s** keeps asking. Map tiles need internet on the phone. |
-| Commands | Buttons for `who`, `gps`, `status`, `pos`, `stats`, `scan`, `set`, `audio`, `help`; text mode, `test on/off`, `set monitor on/off`, `stats reset`, `scan all`, survey, reboot, Bluetooth on/off; a box for any other command. The reply shows under the buttons. **Who** and **GPS** also open a drop-down under the buttons with the node table (tap a node to text it) or the GPS card, with the time of the reading. |
+| Tools / Commands | Operator mode (**Tools**): Refresh net, Positions, Rejoin net, GPS, Save log, Screen on. Technician mode (**Commands**, the switch at the top): every command in five groups, Network, Radio, Messaging, GPS and tracking, Diagnostics, each with buttons for the read commands and setting buttons that put `set ...` in the command box to finish; a box for any command and the reply under it. The switch is remembered on the phone. |
 | Log | Everything the node printed, with phone times. **Save** writes a .txt file to Downloads, **Copy** puts it on the clipboard, **Screen on** keeps the phone awake during a test. |
+
+### Node detail
+
+Tap a node on the Net tab:
+
+- **Status**: online, quiet or offline, last heard (time on the phone), role (manager,
+  deputy, time source), address and slot.
+- **Link**: link quality (Good, Fair, Poor), packet delivery, RSSI and SNR both ways
+  (this node hears it, it hears this node) from the link reports every node sends about
+  once a minute, how well the rest of the net hears it, average RSSI, last SNR,
+  packets heard and missed since `stats reset`, and its timing error.
+- **GPS and position**: when its last position report came, position, distance.
+- **Board**: battery voltage and chip temperature.
+- Buttons: **Text** it, show it **On map**, **Refresh**.
+
+How the page judges:
+
+- **Online / quiet / offline**: heard within 15 frames (at least 30 s), within 30 frames
+  (at least 60 s), or longer. A node the net manager freed (`silent for 30 frames, slot
+  freed`), or that the latest `who` no longer lists, is offline at once. The page
+  remembers nodes per net call on the phone, so offline ones stay listed after a reload.
+- **Link quality**: Good is 90 % or more of packets heard both ways and SNR 0 dB or
+  better; Poor is under 60 % or SNR below -7 dB (SF7 decodes down to about -7.5 dB);
+  Fair is in between.
+- **Sync**: Reference (this node's GPS PPS), Locked (last correction within 1 ms),
+  Locked loose, Acquiring, Holdover, Lost, Not synced.
+
+Battery and temperature come from position reports and the `Board:` line of `status`,
+firmware 0.34.0 and later. Temperature is the ESP32-S3 chip's own (Heltec V3, XIAO
+ESP32-S3), a few degrees above the air. Battery voltage is read on the T-Beam
+(AXP192/AXP2101 power chip) only: on the Heltec V3 the battery divider is on GPIO1,
+which carries the GPS. On older firmware those fields say not reported; everything else
+works on 0.33.3.
 
 You don't have to enter text mode to send: the page enters text mode, sends the text
 and leaves again. Command buttons leave text mode first, since in text mode every line

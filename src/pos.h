@@ -13,8 +13,8 @@
 //   [16] speed uint16 cm/s         [18] course uint16 0.01 deg
 //   [20] climb int16 cm/s          [22] sats  uint8
 //   [23] hdop  uint8 x10           [24] flags uint8 (bit0 GPS fix, bit1 fixed position)
-//   [25] batt  uint16 mV (0 = unknown)
-//   [27] temp  int16 0.1 C (INT16_MIN = unknown)
+//   [25] batt  uint16 mV (0 = unknown; T-Beam PMU only)
+//   [27] temp  int16 0.1 C, ESP32-S3 die (INT16_MIN = unknown)
 //   [29] call  8 bytes ASCII, zero padded
 namespace pos {
 
@@ -29,6 +29,7 @@ size_t takeReady(uint8_t* buf, size_t max);
 void onPacket(uint8_t src, const uint8_t* p, size_t plen, float rssi, float snr);
 
 void printPos(Print& out);              // `pos` command
+void printBoard(Print& out);            // `status` line: chip temperature, battery
 const char* distanceLabel(uint8_t addr);  // "12.3 km" or "" (for `who`)
 void forget();                          // clear the table of heard positions
 
