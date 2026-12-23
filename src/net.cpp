@@ -122,9 +122,9 @@ static uint32_t s_idPauseUntilMs = 0;  // manager announced a station ID pause
 // member
 static uint32_t s_mgrId = 0;
 static uint32_t s_takeoverFrom = 0;  // manager we replaced as deputy (0 = started the net)
-static uint32_t s_prevMgrId = 0;
-static uint8_t s_ourChunks = 0;
-static uint32_t s_otherMgrFrame = 0;  // member: frame we last heard another net's manager (0 = never)      // member: map chunk count in our manager's last beacon     // member: manager before a deputy took over (it may come back)
+static uint32_t s_prevMgrId = 0;      // member: manager before a deputy took over (it may come back)
+static uint8_t s_ourChunks = 0;       // member: map chunk count in our manager's last beacon
+static uint32_t s_otherMgrFrame = 0;  // member: frame we last heard another net's manager (0 = never)
 static uint8_t s_mgrAddr = ADDR_NONE;
 static uint8_t s_deputies[3] = {ADDR_NONE, ADDR_NONE, ADDR_NONE};
 static uint8_t s_mapVer = 0;
@@ -1216,7 +1216,6 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
       memset(s_joinOwner, OWNER_FREE, sizeof(s_joinOwner));
       s_joinBeacons = 0;
       s_joinCnt = 0;
-  s_joinCnt = 0;
       setRole(Role::Joining);
       s_joinNextFrame = s_frameCount;
       s_nameRejected = false;
