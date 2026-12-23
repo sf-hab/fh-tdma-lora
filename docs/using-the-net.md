@@ -81,8 +81,10 @@ Every node with a GPS fix (or a fixed position from `set pos`) sends a position 
 
 A report holds latitude, longitude, altitude, GPS time, speed, course, climb rate,
 satellites, HDOP, a battery field (0 for now), the ESP32-S3 chip temperature and the call
-sign (37 bytes, fits a 48-byte text-size packet). It counts as the keepalive in managed
-mode and as LoRa station ID.
+sign (37 bytes), then the TX power and the sender's GPS timing: whether its PPS is arriving
+and how far the net's time is from its GPS time, in ms (41 bytes in all, within the 51-byte
+packet limit). A Pi bridge shows these for every board on its link page. It counts as the
+keepalive in managed mode and as LoRa station ID.
 
 ```
 pos                       my position, then every report heard: distance, bearing, age, RSSI

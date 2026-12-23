@@ -218,10 +218,12 @@ static size_t slotFiller(radio::SlotKind kind, int64_t slot, uint8_t* buf, size_
   if (s_testMode) return buildTest(buf, max, stampOffset);
   // Position report when one is due (also our keepalive and, on ham bands, ID).
   {
-    uint8_t pl[pos::PAYLOAD_LEN + 1];
+    uint8_t pl[pos::TIMING_AT + pos::TIMING_LEN];
     size_t n = pos::takeReady(pl, pos::PAYLOAD_LEN);
     if (n) {
       pl[n++] = apc::enc(apc::nowDbm());  // byte 37: TX power (older nodes read 37 bytes)
+      pos::putTiming(pl + n);             // bytes 38-40: PPS and net-vs-GPS offset
+      n += pos::TIMING_LEN;
       return buildPacket(PKT_POS, 0, pl, n, buf, max);
     }
   }
