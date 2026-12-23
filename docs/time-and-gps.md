@@ -148,7 +148,7 @@ Fixed-channel tests still work on 33cm and 70cm.
 6. `test on` everywhere, then `stats`: loss should be near 0. `stats` also counts failed
    retunes (`retune:` line), which should stay at 0.
 7. Failover: unplug the manager. Within about 3 frames (3 s at N = 8), deputy 1 prints
-   "taking over as manager" and traffic carries on. About 30 frames later the old
+   "taking over as manager" and traffic carries on. About 45 frames (at least a minute) later the old
    manager's slot is freed. Plug it back in and it rejoins as a member.
 8. Time failover: unplug the time source. About 25 to 40 s later another node prints
    "this node is the net's time source" and the net keeps running without rejoining.

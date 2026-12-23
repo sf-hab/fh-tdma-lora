@@ -44,6 +44,14 @@ static const int64_t T = SLOT_US;
 static int fails = 0;
 static uint32_t collisions = 0;
 static int lossPct = 0;  // random packet loss per receiver
+// Scouting model (timesrc): a node away on the acquisition channel neither
+// sends nor hears on the slot schedule until awayUntil. With idleModel on, a
+// member sends in its own slot only as app.cpp does when idle: a keepalive
+// every 10 frames (otherwise the sim sends something in every own slot).
+static int64_t awayUntil[NN];
+static int64_t lastTxSlot[NN];
+static bool idleModel = false;
+static int g_cur = 0;  // node whose code runs now (radio::scouting asks)
 // Long-text model (app.cpp/msg.cpp): fragments left to send per node.
 static int fragsLeft[NN], fragsTotal[NN];
 static uint32_t borrowedTx[NN], borrowedWrong = 0;
@@ -59,7 +67,7 @@ static void runUntil(double sec) {
     int64_t s = g_simTimeUs / T;
     // slot start (+1 ms): every node runs its main loop, then plans the slot
     g_simTimeUs = s * T + 1000;
-    for (int i = 0; i < NN; i++) if (alive[i]) apis[i]->loop();
+    for (int i = 0; i < NN; i++) if (alive[i]) { g_cur = i; apis[i]->loop(); }
     uint8_t buf[NN][PKT_MAX_LEN];
     size_t len[NN];
     int ch[NN];
@@ -67,6 +75,8 @@ static void runUntil(double sec) {
     for (int i = 0; i < NN; i++) {
       if (!alive[i]) continue;
       ch[i] = apis[i]->chan(s);
+      if (g_simTimeUs < awayUntil[i]) { ch[i] = -1; continue; }
+      g_cur = i;
       int use = apis[i]->plan(s, buf[i], len[i]);
       if (use == 4 && !fragsLeft[i]) { borrowedWrong++; use = 0; }  // granted but nothing to send
       if ((use == 1 || use == 4) && fragsLeft[i]) {  // next text fragment (own or granted slot)
@@ -84,12 +94,16 @@ static void runUntil(double sec) {
           len[i] = pktEncode(h, nullptr, 0, buf[i], PKT_MAX_LEN);
         }
       }
-      if (use != 0 && len[i] > 0) tx.push_back(i);
+      if (idleModel && awayUntil[i] && g_simTimeUs >= awayUntil[i]) { awayUntil[i] = 0; lastTxSlot[i] = -1000000; }  // radio.cpp: keepalive after a scout
+      if (idleModel && use == 1 && !fragsLeft[i] && apis[i]->role() == MEMBER &&
+          s - lastTxSlot[i] < (int64_t)10 * apis[i]->n())
+        use = 0;  // idle member: nothing to send until its keepalive is due
+      if (use != 0 && len[i] > 0) { tx.push_back(i); lastTxSlot[i] = s; }
     }
     // delivery at ~100 ms into the slot
     g_simTimeUs = s * T + 100000;
     for (int r = 0; r < NN; r++) {
-      if (!alive[r]) continue;
+      if (!alive[r] || g_simTimeUs < awayUntil[r]) continue;
       bool txing = false;  // half duplex: a transmitter hears nothing in its own slot
       for (int t : tx) if (t == r) txing = true;
       if (txing) continue;
@@ -100,13 +114,14 @@ static void runUntil(double sec) {
       if (count == 1) {
         PktHeader h; const uint8_t* p; size_t pl;
         if (pktDecode(buf[heard], len[heard], h, p, pl)) {
+          g_cur = r;
           apis[r]->rx(h.type, h.src, p, pl, s);
           uint8_t cnt = h.flags & 0x0F, idx = h.flags >> 4;  // app.cpp: grant request
           if (h.type == PKT_TEXT && cnt > 1) apis[r]->more(h.src, cnt - 1 - idx);
         }
       }
     }
-    for (int i = 0; i < NN; i++) if (alive[i]) apis[i]->loop();
+    for (int i = 0; i < NN; i++) if (alive[i]) { g_cur = i; apis[i]->loop(); }
     g_simTimeUs = (s + 1) * T;
   }
 }
@@ -456,6 +471,47 @@ int main() {
     checkNet("A without it", rest, 0);
   }
 
+  printf("== 15. Cold start of eight: every member scouts every 2-5 min, idle keepalives, 10%% loss\n");
+  {
+    // After all boards power up, N is 8 and each GPS net's members scout every
+    // 2-5 min for 25 min, away from the slot schedule for 16.7 s. An idle member
+    // sends a keepalive every 10 frames (9.6 s at N = 8). The manager must not
+    // free a scouting member's slot (it would rejoin: boards "falling off").
+    std::vector<int> nodes = {0, 1, 2, 3, 4, 5, 6, 7};
+    freshNet(nodes, 8, 700);
+    idleModel = true;
+    lossPct = 10;
+    for (int i : nodes) { alive[i] = true; awayUntil[i] = 0; lastTxSlot[i] = 0; }
+    runUntil(now() + 90);
+    int mgr = checkNet("8 nodes up", nodes, -1);
+    uint8_t addr0[NN];
+    for (int i : nodes) addr0[i] = apis[i]->addr();
+    double nextScout[NN];
+    for (int i : nodes) nextScout[i] = now() + 30 + rand() % 90;
+    int dropped = 0, scouts = 0;
+    bool was[NN] = {};
+    for (double end = now() + 25 * 60; now() < end;) {
+      runUntil(now() + 1);
+      for (int i : nodes) {
+        if (now() >= nextScout[i] && apis[i]->role() == MEMBER) {
+          awayUntil[i] = g_simTimeUs + (int64_t)(16.74e6 * (T / 120000.0));
+          nextScout[i] = now() + 120 + rand() % 180;
+          scouts++;
+        }
+        int r = apis[i]->role();  // a deputy taking over keeps its address: not a rejoin
+        bool bad = (r != MEMBER && r != MANAGER) || apis[i]->addr() != addr0[i];
+        if (bad && !was[i]) dropped++;
+        was[i] = bad;
+      }
+    }
+    printf("  %d scouts in 25 min, %d times a board rejoined\n", scouts, dropped);
+    CHECK(dropped <= 1, "%d boards rejoined while scouting (0.33.3: about 2 per run)", dropped);
+    checkNet("after 25 min", nodes, -1);
+    (void)mgr;
+    idleModel = false;
+    lossPct = 0;
+  }
+
   printf("granted slots with nothing to send: %u\n", borrowedWrong);
 
   printf("collisions (two senders in one slot): %u\n", collisions);
@@ -481,7 +537,7 @@ namespace radio {
 ChanStat s_noStats[127];  // scenario 12 fills it in: one survey shared by every node
 const ChanStat* channelStats() { return s_noStats; }
 void resetChannelStat(uint8_t) {}
-bool scouting() { return false; }  // no scouting in the sim (one time base)
+bool scouting() { return g_simTimeUs < awayUntil[g_cur]; }  // scenario 15 sends nodes scouting
 float channelMHz(uint8_t c) { return 433.1f + 0.2f * (c % 10); }
 }
 bool orthMode() { return false; }

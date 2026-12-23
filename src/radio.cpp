@@ -814,6 +814,9 @@ static bool runScout() {
     s_scoutUntil = timebase::localUs() + (int64_t)s_scoutMs * 1000;
     s_scoutMs = 0;
     s_scouting = true;
+    // Back on the schedule, the first own slot sends a keepalive: the manager
+    // hasn't heard us for the whole scout.
+    s_lastOwnTxSlot = -1000000;
     tune(g_settings.channel);
     startRx();
   }

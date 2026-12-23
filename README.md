@@ -3,7 +3,7 @@
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
 or the 33 cm and 70 cm amateur bands under Part 97. Time comes from GPS (PPS) where a
 node has it, and otherwise from a node the net chooses as its time source. Current
-version: **0.33.3**.
+version: **0.34.1**.
 
 | Board | Radio | PlatformIO env |
 |-------|-------|----------------|
@@ -149,8 +149,8 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
    a random free slot. The manager gives each a short address and one slot, and
    acknowledges in its beacon. The slot map rides in the beacon, 4 entries at a time.
 4. When there are no free slots, the manager **doubles N**, announced 3 frames ahead.
-5. Idle members send a small keepalive every 10 frames. A node silent for 30 frames
-   loses its slot.
+5. Idle members send a small keepalive every 10 frames, and one right after a scout. A
+   node silent for 45 frames (and at least 60 s) loses its slot.
 6. The manager names the 3 longest-joined nodes as **deputies**. If beacons stop,
    deputy 1 takes over after 3 frames (deputy 2 after 6, deputy 3 after 9) with the
    same slot map, so nobody has to rejoin.
