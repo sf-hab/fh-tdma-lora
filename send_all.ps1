@@ -83,16 +83,18 @@ foreach ($port in $Ports) {
     }
     try {
         $sp.DiscardInBuffer()
-        # An empty line shows the prompt. A board left in text mode would send the
-        # command to the net as a message, so leave text mode first.
-        $sp.Write("`r")
+        # A board left in text mode (by the phone page, say) would send each command to
+        # the whole net as a text message. Ctrl-C leaves text mode and clears any
+        # half-typed line, and never transmits, so every command goes after one.
+        $ctrlC = [string][char]3
+        $sp.Write($ctrlC)
         $probe = Read-For $sp 400
-        if ($probe -match "text> ") { $sp.Write("exit`r"); [void](Read-For $sp 300) }
+        if ($probe -match "Back to command mode") { Write-Host "  (was in text mode: left it)" -ForegroundColor Yellow }
         foreach ($cmd in $lines) {
             if ($lines.Count -gt 1) { Write-Host "  > $cmd" -ForegroundColor DarkGray }
-            $sp.Write("$cmd`r")
+            $sp.Write($ctrlC + "$cmd`r")
             $reply = Read-For $sp $WaitMs
-            $reply = ($reply -replace "`r", "") -split "`n" | ForEach-Object { $_ -replace "^(text)?> ?", "" } |
+            $reply = ($reply -replace "[\x00-\x08\x0B-\x1F\x7F]", "") -split "`n" | ForEach-Object { $_ -replace "^(text)?> ?", "" } |
                 Where-Object { $_.Trim() -ne "" -and $_.Trim() -ne ">" -and $_.Trim() -ne $cmd }
             if ($reply) { $reply | ForEach-Object { Write-Host "  $_" } } else { Write-Host "  (no reply)" -ForegroundColor Yellow }
         }

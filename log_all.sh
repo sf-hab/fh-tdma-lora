@@ -17,7 +17,8 @@
 # cold-start tests): the log notes when each port went and came back, then asks the
 # board for `status`. Boards plugged in later are added too. The board fhbridge uses is
 # left out while the bridge runs (the bridge logs it). Opening a port doesn't reset the
-# board. Ctrl+C stops it. Needs python3-serial and the dialout group (docs/linux.md).
+# board. Each command goes after a Ctrl-C, which takes a board out of text mode, so a
+# board left in text mode never sends the commands to the net as messages. Ctrl+C stops it. Needs python3-serial and the dialout group (docs/linux.md).
 cd "$(dirname "$0")" || exit 1
 exec python3 - "$@" <<'PY'
 import argparse, datetime, glob, os, re, subprocess, sys, time
@@ -116,6 +117,11 @@ LOGDIR = os.path.join(a.dir, stamp)
 os.makedirs(LOGDIR, exist_ok=True)
 ALL = open(os.path.join(LOGDIR, "all.log"), "a", encoding="utf-8", buffering=1)
 
+def clean(raw):
+    """One line of a board's output, without carriage returns and other control characters
+    (in a terminal a stray CR hides the timestamp and board name in front of it)."""
+    return re.sub(r"[\x00-\x08\x0a-\x1f\x7f]", "", raw.decode("utf-8", "replace")).rstrip()
+
 class Board:
     def __init__(self, key, stable):
         self.key, self.stable = key, stable
@@ -129,6 +135,9 @@ class Board:
         m = re.search(r"net \S+, (\S+) \(ID", text) or re.search(r"Net role:.*call (\S+)", text)
         if m:
             self.call = m.group(1)
+        if "Back to command mode" in text:
+            text += "   [was in text mode; log_all left it with Ctrl-C before asking]"
+            show = True
         self.f.write("%s  %s\n" % (ts, text))
         ALL.write("%s  %-12s %-9s %s\n" % (ts, self.key, self.call, text))
         if show or re.match(r"(?:>\s*)?\s*[*!]", text):
@@ -167,7 +176,10 @@ class Board:
         if not self.ser:
             return
         try:
-            self.ser.write((cmd + "\r").encode())
+            # Ctrl-C first: it leaves text mode and clears any half-typed line, and never
+            # transmits. Without it, a board left in text mode (by the phone page, say)
+            # would send the command to the whole net as a text message.
+            self.ser.write(b"\x03" + (cmd + "\r").encode())
             self.line("<<< " + cmd)
         except (serial.SerialException, OSError) as e:
             self.lost(e)
@@ -185,7 +197,7 @@ class Board:
         self.buf += chunk
         while b"\n" in self.buf:
             raw, self.buf = self.buf.split(b"\n", 1)
-            self.line(raw.decode("utf-8", "replace").rstrip("\r"))
+            self.line(clean(raw))
 
 boards = {}      # key -> Board
 said_bridge = set()
