@@ -3,7 +3,7 @@
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
 or the 33 cm and 70 cm amateur bands under Part 97. Time comes from GPS (PPS) where a
 node has it, and otherwise from a node the net chooses as its time source. Current
-version: **0.34.1**.
+version: **0.34.2**.
 
 | Board | Radio | PlatformIO env |
 |-------|-------|----------------|
@@ -272,7 +272,7 @@ test/host/test_links.cpp  link reports: share heard, parts, matrix
 test/host/test_bridgeframe.cpp  $FHB frame checksum and parsing (same vector as fhtdma-pi tests/test_bridge.py)
 test/host/test_timesrc.cpp  time mode auto: source choice, takeover, GPS handover
 test/host/test_timebase.cpp clock discipline (PPS, holdover, glitches)
-test/host/test_ppspair.cpp  which second a PPS edge marks (late NMEA, leap-second jump, missed pulse)
+test/host/test_ppspair.cpp  which second a PPS edge marks (late NMEA, leap-second jump, missed pulse, NMEA bursts)
 test/host/check_boards.sh   compile check of every board against header stubs (no PlatformIO needed)
 test/host/sim/     12-node simulation of the net manager (join, growth, duplicate
                    names, failover, two nets merging, long-text slot grants); see sim_main.cpp for the build

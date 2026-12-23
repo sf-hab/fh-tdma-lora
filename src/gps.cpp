@@ -3,6 +3,7 @@
 #include "config.h"
 #include "timebase.h"
 #include "ppspair.h"
+#include "nmeaburst.h"
 #include <TinyGPSPlus.h>
 #include <esp_timer.h>
 #include <stdint.h>
@@ -18,6 +19,9 @@ static uint32_t s_ppsUsed = 0;
 static PpsPair s_pair;                 // which second each edge marks (ppspair.h)
 static int64_t s_rawUtcSecs = 0;       // last paired NMEA second, as the GPS said it
 static int64_t s_rawLocal = -1;        // local time of that PPS edge
+static NmeaBurst s_burst;              // which edge the sentences being read belong to (nmeaburst.h)
+static int32_t s_rmcDelayMs = -1;      // last RMC read this long after its PPS edge
+static uint32_t s_recounts = 0;
 static uint32_t s_bytes = 0;
 static uint32_t s_lastByteMs = 0;
 
@@ -82,7 +86,17 @@ bool powerSaving() { return s_psmSent == 1; }
 
 void loop() {
   powerSaveLoop();
-  while (s_uart.available()) {
+  // The burst a batch of bytes belongs to is noted before parsing it, so a
+  // sentence completed by this batch is paired with that burst's edge.
+  int avail = s_uart.available();
+  if (avail > 0) {
+    noInterrupts();
+    uint32_t c = s_ppsCount;
+    int64_t e = s_ppsLocalUs;
+    interrupts();
+    s_burst.onRead(esp_timer_get_time(), (uint32_t)avail, c, c ? e : -1);
+  }
+  for (int i = 0; i < avail; i++) {
     s_gps.encode((char)s_uart.read());
     s_bytes++;
     s_lastByteMs = millis();
@@ -96,9 +110,19 @@ void loop() {
     uint32_t count = s_ppsCount;
     int64_t ppsLocal = s_ppsLocalUs;
     interrupts();
-
-    int64_t age = timebase::localUs() - ppsLocal;
-    if (count != s_ppsUsed && age >= 0 && age < 900000 && s_gps.date.year() >= 2020) {
+    // The edge whose burst this RMC came in (nmeaburst.h): not always the
+    // newest edge, if RMC comes late in a long burst.
+    int64_t nowUs = esp_timer_get_time();
+    uint32_t bc;
+    int64_t be;
+    bool inBurst = count && s_burst.edgeFor(nowUs, bc, be);
+    if (inBurst) {
+      count = bc;
+      ppsLocal = be;
+    }
+    int64_t age = nowUs - ppsLocal;
+    if (count && count != s_ppsUsed && age >= 0 && age < (inBurst ? 1500000 : 900000) && s_gps.date.year() >= 2020 && hasFix()) {
+      s_rmcDelayMs = (int32_t)(age / 1000);
       s_ppsUsed = count;
       int64_t days = daysFromCivil(s_gps.date.year(), s_gps.date.month(), s_gps.date.day());
       int64_t secs = days * 86400 + s_gps.time.hour() * 3600 + s_gps.time.minute() * 60 + s_gps.time.second();
@@ -134,6 +158,11 @@ Fix fix() {
 
 bool hasFix() { return s_gps.location.isValid() && s_gps.location.age() < 3000; }
 uint32_t ppsCount() { return s_ppsCount; }
+
+void recountPps() {
+  s_pair.restart();
+  s_recounts++;
+}
 
 Summary summary() {
   Summary m = {};
@@ -193,6 +222,10 @@ void printStatus(Print& out) {
     out.printf("Net:  net time %c%lld.%03lld s from this GPS; leap-second fix %d s; late NMEA ignored %lu\r\n",
                d < 0 ? '-' : '+', (long long)(a / 1000000), (long long)(a / 1000 % 1000), timebase::gpsSecondsFix(),
                (unsigned long)s_pair.slips);
+  }
+  if (s_rmcDelayMs >= 0) {
+    out.printf("NMEA: RMC read %ld ms after its PPS edge; no pause between seconds %lu times; seconds recounted %lu\r\n",
+               (long)s_rmcDelayMs, (unsigned long)s_burst.overruns, (unsigned long)s_recounts);
   }
 }
 

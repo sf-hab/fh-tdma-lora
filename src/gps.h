@@ -32,6 +32,9 @@ struct Fix {
 };
 Fix fix();
 uint32_t ppsCount();
+// Count the PPS seconds afresh (the next few pairings set them): this board's
+// GPS reads exactly 1 s from the net's, so its count may have started wrong.
+void recountPps();
 bool powerSaving();  // GPS told to use its power save mode (set powersave, time mode not gps)
 
 }  // namespace gps

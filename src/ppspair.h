@@ -13,7 +13,7 @@
 // taken only after RUN_CHANGE pairings in a row agree on it; after a gap in the
 // edges (a missed pulse, no fix) a new one is taken after RUN_NEW.
 struct PpsPair {
-  static const uint8_t RUN_NEW = 2;
+  static const uint8_t RUN_NEW = 3;
   static const uint8_t RUN_CHANGE = 30;
   static const int64_t NO_OFF = INT64_MIN;
 
@@ -23,6 +23,14 @@ struct PpsPair {
   uint32_t lastCount = 0;
   int64_t lastEdgeUs = -1;
   uint32_t slips = 0;        // pairings that disagreed with the offset in use
+
+  // Forget the offset: the next RUN_NEW agreeing pairings set it again.
+  void restart() {
+    estOff = NO_OFF;
+    candOff = NO_OFF;
+    candRun = 0;
+    lastEdgeUs = -1;
+  }
 
   // secs: NMEA time (whole seconds since 1970); count, edgeUs: the newest edge.
   // Returns true and the edge's UTC second when it can be used.

@@ -1,4 +1,5 @@
 #include "timesrc.h"
+#include "gps.h"
 #include "timebase.h"
 #include "settings.h"
 #include "packet.h"
@@ -206,8 +207,20 @@ static void gpsSecondsCheck(int64_t remote, int64_t rxLocal, uint8_t addr, uint3
   uint32_t now = millis();
   if (k < LEAP_MIN_S) {
     // 1 s: one of the two GPS boards reads its time against the wrong PPS
-    // pulse, and nothing here says which. Two nets 1 s apart never hear each
-    // other, so they must agree on one: the better source (lower ID) wins.
+    // pulse. First count our own PPS seconds afresh and look again: if ours
+    // was the wrong count, that fixes it (the other side does the same).
+    static uint32_t recountMs = 0;
+    if (!recountMs || (int32_t)(now - recountMs) > 180000) {
+      recountMs = now ? now : 1;
+      gps::recountPps();
+      terminal::printAsync("* %s's GPS time is %c1 s from ours: counting this GPS's seconds again",
+                           addr == 0xFF ? "Time source" : net::nodeLabel(addr), err < 0 ? '-' : '+');
+      return;
+    }
+    if ((int32_t)(now - recountMs) < 15000) return;  // the new count isn't in yet
+    // Still 1 s apart: nothing here says which side is wrong. Two nets 1 s
+    // apart never hear each other, so they must agree on one: the better
+    // source (lower ID) wins.
     // The other side follows its beacons instead of its own GPS (no seconds
     // taken off), and goes back to its own GPS once that agrees.
     if (better(KIND_GPS, id, KIND_GPS, netGpsSource())) {
@@ -257,6 +270,15 @@ static bool gpsAgreesWithNet(uint32_t now) {
     timebase::addGpsSecondsFix((int)k);
     terminal::printAsync("* GPS time here is %d s ahead of the net's: this GPS hasn't got the leap-second count yet, correcting",
                          (int)k);
+    return false;
+  }
+  // Exactly 1 s from the net's GPS time: this GPS may have counted its PPS
+  // seconds wrong from the start (nmeaburst.h). Count them again now and then.
+  static uint32_t recountMs = 0;
+  if (k == 1 && resid <= 20000 && resid >= -20000 && (!recountMs || (int32_t)(now - recountMs) > 120000)) {
+    recountMs = now ? now : 1;
+    gps::recountPps();
+    terminal::printAsync("* This node's GPS time is 1 s from the net's: counting this GPS's seconds again");
     return false;
   }
   if (!saidMs || (int32_t)(now - saidMs) > 300000) {
