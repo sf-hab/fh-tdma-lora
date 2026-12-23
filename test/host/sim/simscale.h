@@ -5,5 +5,6 @@ struct ScaleApi {
   uint32_t (*mgrId)();   // manager it follows (its own ID when manager, 0 = none)
   int (*deputyRank)();   // 1-3 when it is a deputy, else 0
   uint8_t (*mapVer)();   // slot map version it holds
-  bool (*ownSlot)();     // its own address has a position in the map it holds
+  bool (*ownSlot)();
+  bool (*haveMap)();     // holds a complete slot map     // its own address has a position in the map it holds
 };

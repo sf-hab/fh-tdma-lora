@@ -70,4 +70,5 @@ static bool apiOwnSlot() {
     if (net::s_sch.owner[p] == me) return true;
   return false;
 }
-ScaleApi CAT(xapi_, NODE) = {apiMgrId, apiDeputy, apiMapVer, apiOwnSlot};
+static bool apiHaveMap() { return net::s_haveMap; }
+ScaleApi CAT(xapi_, NODE) = {apiMgrId, apiDeputy, apiMapVer, apiOwnSlot, apiHaveMap};

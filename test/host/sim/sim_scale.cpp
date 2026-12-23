@@ -216,7 +216,7 @@ static void runFor(double sec) {
 
 // Net state among the nodes of one group that are on.
 struct State {
-  int mgrs = 0, members = 0, other = 0, dupAddr = 0, wrongMgr = 0, alive = 0, noSlot = 0;
+  int mgrs = 0, members = 0, other = 0, dupAddr = 0, wrongMgr = 0, alive = 0, noSlot = 0, noMap = 0;
   int mgr = -1;
   uint16_t n = 0;
   bool one() const { return mgrs == 1 && other == 0 && dupAddr == 0 && wrongMgr == 0; }
@@ -230,7 +230,7 @@ static State look(int grp) {
     int r = g_apis[i]->role();
     if (r == MANAGER) { st.mgrs++; if (st.mgr < 0 || g_apis[i]->id() < g_apis[st.mgr]->id()) st.mgr = i; }
     else if (r == MEMBER) { st.members++; if (!g_xapis[i]->ownSlot()) st.noSlot++; }
-    else st.other++;
+    else { st.other++; if (r == JOINING && !g_xapis[i]->haveMap()) st.noMap++; }
     if (r == MANAGER || r == MEMBER) addrs[g_apis[i]->addr()]++;
   }
   for (auto& a : addrs) if (a.second > 1) {
@@ -260,7 +260,7 @@ static Settle settle(int grp, double holdSec, double maxSec, bool quietLog = tru
     runFor(1);
     State st = look(grp);
     r.maxMgrs = std::max(r.maxMgrs, st.mgrs);
-    if (getenv("SIM_TRACE")) printf("  t=%.0f mgrs=%d mem=%d other=%d dup=%d wrong=%d noslot=%d\n", g_simTimeUs / 1e6, st.mgrs, st.members, st.other, st.dupAddr, st.wrongMgr, st.noSlot);
+    if (getenv("SIM_TRACE")) printf("  t=%.0f mgrs=%d mem=%d other=%d (nomap %d) dup=%d wrong=%d noslot=%d N=%u\n", g_simTimeUs / 1e6, st.mgrs, st.members, st.other, st.noMap, st.dupAddr, st.wrongMgr, st.noSlot, st.n);
     if (st.mgrs > 1) r.splitSec += 1;
     double now = g_simTimeUs / 1e6;
     if (st.one()) {
@@ -304,6 +304,10 @@ static void joinTimes(std::vector<double>& out, double horizon) {
   double start = g_simTimeUs / 1e6;
   while (g_simTimeUs / 1e6 - start < horizon) {
     runFor(1);
+    if (getenv("SIM_TRACE") && (int)(g_simTimeUs / 1000000) % 30 == 0) {
+      State st = look(0);
+      printf("  t=%.0f mgrs=%d mem=%d other=%d (nomap %d) N=%u\n", g_simTimeUs / 1e6, st.mgrs, st.members, st.other, st.noMap, st.n);
+    }
     bool all = true;
     for (int i = 0; i < NN; i++) {
       if (first[i] >= 0) continue;
