@@ -18,8 +18,8 @@ namespace net {
 static const uint8_t OWNER_FREE = 0xFF;
 static const int MAX_DIR = 256;  // one entry per possible slot owner (N can reach 256)
 static const int ENTRIES_PER_CHUNK = 4;
-static const uint32_t SILENT_FRAMES = 30;      // manager frees a node after this
-static const uint32_t SILENT_MIN_MS = 25000;   // ... and at least this long (a member scouting is away ~17 s)
+static const uint32_t SILENT_FRAMES = 45;      // manager frees a node after this
+static const uint32_t SILENT_MIN_MS = 60000;   // ... and at least this long (see managerReclaim)
 static const uint32_t ALIVE_FRAMES = 10;       // idle member keepalive period
 static const uint32_t MISSED_PER_DEPUTY = 3;   // deputy k takes over after 3k missed beacons
 static const uint32_t MISSED_GIVE_UP = 12;     // non-deputy goes back to listening
@@ -487,6 +487,12 @@ static void managerAllocate(uint32_t permId, const char* name) {
   terminal::printAsync("* %s joined as %s", name[0] ? name : "node", nodeLabel(addr));
 }
 
+// A member is freed after SILENT_FRAMES and SILENT_MIN_MS without a packet.
+// An idle member sends a keepalive every ALIVE_FRAMES (9.6 s at N = 8), and a
+// scouting member is away 17 s, then sends one at once (radio.cpp). With 45
+// frames and 60 s, three keepalives in a row can be lost around a scout before
+// the slot goes; with 30 frames (3 keepalives exactly) and 25 s, two lost ones
+// or one around a scout were enough, and the member rejoined with a new address.
 static void managerReclaim() {
   bool changed = false;
   // Nodes stay quiet while someone talks, so voice doesn't count as silence.
@@ -838,12 +844,13 @@ static void managerOnFrame() {
   else managerUpdateHopSet();
   managerBuildBeacon();
   // Two managers whose beacons land in the same slot can never hear each other
-  // (half duplex). Listen instead of beaconing in about 1 frame in 8, never two
-  // in a row (deputies take over after 3 missed beacons), so the lower-ID rule
-  // in onBeacon gets a chance to run.
-  static bool skippedLast = false;
-  bool skip = !skippedLast && random(0, 8) == 0;
-  skippedLast = skip;
+  // (half duplex). Listen instead of beaconing in about 1 frame in 10, at most
+  // once in any 4 frames, so the lower-ID rule in onBeacon gets a chance to
+  // run. Deputies take over after 3 missed beacons: with a skip allowed every
+  // other frame, one lost beacon between two skips was enough on a weak link.
+  static uint32_t sinceSkip = 0;
+  bool skip = sinceSkip >= 4 && random(0, 6) == 0;
+  sinceSkip = skip ? 1 : sinceSkip + 1;
   portENTER_CRITICAL(&s_mux);
   s_sch.skipBeacon = skip;
   portEXIT_CRITICAL(&s_mux);

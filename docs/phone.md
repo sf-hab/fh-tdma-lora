@@ -117,7 +117,7 @@ Tap a node on the Net tab:
 How the page judges:
 
 - **Online / quiet / offline**: heard within 15 frames (at least 30 s), within 30 frames
-  (at least 60 s), or longer. A node the net manager freed (`silent for 30 frames, slot
+  (at least 60 s), or longer. A node the net manager freed (`silent for 45 frames, slot
   freed`), or that the latest `who` no longer lists, is offline at once. The page
   remembers nodes per net call on the phone, so offline ones stay listed after a reload.
 - **Link quality**: Good is 90 % or more of packets heard both ways and SNR 0 dB or
