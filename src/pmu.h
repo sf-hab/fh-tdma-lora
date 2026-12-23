@@ -4,4 +4,5 @@
 namespace pmu {
 void begin();             // no-op on boards without a PMU
 const char* name();       // "AXP192", "AXP2101", "none" or "not found"
+int batteryMv();          // battery voltage in mV, 0 = no battery reading on this board
 }

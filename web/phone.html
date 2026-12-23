@@ -4,26 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FH-TDMA phone terminal</title>
-<meta name="claude:search" content="A phone terminal for an FH-TDMA LoRa node connected by USB cable or Bluetooth. Big buttons run common node commands, a node list is parsed from who, texts and @CALL direct texts are sent from a composer, and a narrow scrolling log can be saved. Like a serial terminal app laid out for a phone.">
+<meta name="claude:search" content="A phone terminal for an FH-TDMA LoRa node connected by USB cable or Bluetooth. A coloured net status bar shows sync quality and the time source, a health dashboard lists every node with online or offline state, link quality, battery and temperature, and a node detail screen shows RSSI, SNR and delivery. An operator mode hides technical commands; technician mode groups them as Network, Radio, Messaging, GPS and tracking, Diagnostics. Texts, map and a saved log as before.">
 <meta name="theme-color" content="#e4002b">
 <style>
-/* VOICE: a bench tool, plain and quick to hit with a thumb
-   IDEA: the front panel of a handheld radio: one status line, big keys, a narrow paper log
-   PICTURE: the working panel itself, node list and texts first
-   COLOUR and TYPE: white, black, signal red, one grey; night #0e0e0e. Archivo + monospace log
-   LAYOUT: one column up to 640px, sticky status bar on top, four tabs along the bottom */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--card:light-dark(#f4f4f4,#181818);--red:#e4002b;--ok:light-dark(#0a7a3d,#3ccf7a)}
+/* VOICE: a bench and field tool, plain and quick to hit with a thumb
+   IDEA: the front panel of a handheld radio: one status band, big keys, a narrow paper log
+   PICTURE: the working panel itself, net health and node list first
+   COLOUR and TYPE: white, black, signal red, one grey; green / amber / red only for health. Archivo + monospace log
+   LAYOUT: one column up to 640px, sticky status band on top, five tabs along the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--card:light-dark(#f4f4f4,#181818);--red:#e4002b;--ok:light-dark(#0a7a3d,#3ccf7a);--warn:light-dark(#a35a00,#f0a23a);--good-bg:#0a7a3d;--warn-bg:#a35a00;--bad-bg:#c8001f}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 .app{max-width:640px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;border-inline:1px solid var(--line)}
-header{position:sticky;top:0;z-index:5;background:var(--bg);border-top:6px solid var(--red);border-bottom:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;align-items:center}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-top:6px solid var(--red);border-bottom:1px solid var(--line)}
+.top{padding:8px 12px;display:flex;gap:10px;align-items:center}
 header h1{font-size:17px;margin:0;font-weight:800;line-height:1.1}
 #stat{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none;display:inline-block}
 .on .dot{background:var(--ok)}.txm .dot{background:var(--red)}
 .grow{flex:1}
+/* net status band: the most prominent thing on the page */
+#band{display:block;width:100%;text-align:left;border:0;border-radius:0;min-height:0;padding:9px 12px 10px;background:var(--card);color:var(--ink);font-weight:400;cursor:pointer}
+#band.good{background:var(--good-bg);color:#fff}#band.check{background:var(--warn-bg);color:#fff}#band.bad{background:var(--bad-bg);color:#fff}
+#band .l1{display:flex;align-items:baseline;gap:8px;font-size:19px;font-weight:800;line-height:1.2}
+#band .l1 .grow{font-size:13px;font-weight:600;text-align:right;opacity:.9}
+#band .l2{font-size:14px;margin-top:2px;opacity:.95}
+#band .l3{font-size:13px;margin-top:2px;opacity:.9}
 button,select,input{font:inherit;color:inherit}
 button{min-height:44px;padding:0 14px;border:2px solid var(--ink);background:var(--bg);border-radius:6px;font-weight:700;cursor:pointer}
 button.pri{background:var(--red);border-color:var(--red);color:#fff}
@@ -35,6 +43,8 @@ main{flex:1;padding:12px 12px 90px}
 section{display:none}section.cur{display:block}
 h2{font-size:20px;margin:4px 0 10px;font-weight:800;display:flex;align-items:center;gap:8px}
 h2 .grow+button{font-size:14px}
+h3{font-size:15px;margin:18px 0 6px;font-weight:800;display:flex;align-items:center;gap:8px}
+h3 small{font-weight:400;color:var(--mute);font-size:13px}
 .hint{color:var(--mute);font-size:14px;margin:6px 0}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center}
 nav div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;max-width:640px}
@@ -42,17 +52,43 @@ nav button{border:0;border-radius:0;min-height:58px;font-size:14px;padding:0 4px
 nav button[aria-selected=true]{border-top-color:var(--red)}
 nav b{display:inline-block;min-width:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;margin-left:4px}
 nav b:empty{display:none}
-/* nodes */
-table{width:100%;border-collapse:collapse;font-size:15px}
-th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:4px 6px}
-td{border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
-td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.me td:first-child::after{content:" (me)";color:var(--mute);font-weight:400;font-size:13px}
-tbody tr{cursor:pointer}
-td:first-child{font-weight:700}
-.role{font-size:12px;color:var(--mute)}
-.gps{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;background:var(--card);padding:10px 12px;border-radius:6px;font-size:15px;margin-top:14px}
+/* health */
+.health{border-left:8px solid var(--mute);background:var(--card);border-radius:6px;padding:10px 12px}
+.health.good{border-color:var(--ok)}.health.check{border-color:var(--warn)}.health.bad{border-color:var(--red)}
+.health b{font-size:18px}
+.health ul{margin:4px 0 0;padding-left:20px;font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.tile{background:var(--card);border-radius:6px;padding:8px 10px;border-top:4px solid var(--line)}
+.tile.good{border-top-color:var(--ok)}.tile.check{border-top-color:var(--warn)}.tile.bad{border-top-color:var(--red)}
+.tile .k{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.tile .v{font-size:17px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.tile .s{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+/* node list */
+.nodes{list-style:none;margin:0;padding:0}
+.nodes li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.nodes li:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+.nodes .st{width:14px;height:14px;border-radius:50%;background:var(--mute);grid-row:span 2}
+.nodes .on .st,.nodes li.on .st{background:var(--ok)}.nodes li.late .st{background:var(--warn)}.nodes li.off .st{background:transparent;border:3px solid var(--red)}
+.nodes li.me .st{background:var(--ink)}
+.nodes .c{font-weight:800;font-size:16px}
+.nodes .c small{font-weight:600;font-size:12px;color:var(--mute);margin-left:6px}
+.nodes .r{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+.nodes .d{grid-column:2 / span 2;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.nodes li.off .c{color:var(--mute)}
+.badge{display:inline-block;font-size:11px;font-weight:700;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:2px}
+.q-good{color:var(--ok)}.q-fair{color:var(--warn)}.q-poor{color:var(--red)}
+.gps{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;background:var(--card);padding:10px 12px;border-radius:6px;font-size:15px;margin-top:8px}
 .gps dt{color:var(--mute)}.gps dd{margin:0;overflow-wrap:anywhere}
+/* node detail */
+#nd{width:min(600px,calc(100vw - 16px));max-width:none;max-height:calc(100vh - 32px);padding:0}
+#nd .hd{position:sticky;top:0;background:var(--bg);padding:12px 14px 8px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+#nd .hd b{font-size:21px}
+#nd .bd{padding:6px 14px 14px}
+#nd dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:8px 0;font-size:15px}
+#nd dt{color:var(--mute)}#nd dd{margin:0;overflow-wrap:anywhere}
+#nd dd b{font-size:16px}
+#nd .grp{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em;grid-column:1 / -1;margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
+#nd .row{flex-wrap:wrap;margin-top:10px}
 /* texts */
 #msgs{display:flex;flex-direction:column;gap:8px;min-height:120px;margin-bottom:12px}
 .msg{max-width:88%;padding:8px 11px;border-radius:10px;background:var(--card);overflow-wrap:anywhere}
@@ -70,16 +106,30 @@ td:first-child{font-weight:700}
 .keys button small{display:block;font-weight:400;font-size:11px;color:var(--mute)}
 .keys button.act{background:var(--ink);color:var(--bg)}
 .keys button.act small{color:inherit;opacity:.7}
+.keys.big{grid-template-columns:repeat(2,minmax(0,1fr))}
+.keys.big button{min-height:70px;font-size:17px}
 .lab{font-size:13px;font-weight:700;color:var(--mute);margin:16px 0 6px}
+.switch{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:6px;padding:8px 12px;font-weight:700}
+.switch input{width:22px;height:22px;min-height:0}
+.switch small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+details.cat{border-top:2px solid var(--ink);margin-top:14px}
+details.cat>summary{min-height:48px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;cursor:pointer;list-style:none}
+details.cat>summary::-webkit-details-marker{display:none}
+details.cat>summary::before{content:"▸";transition:transform .15s}
+details.cat[open]>summary::before{transform:rotate(90deg)}
+details.cat>summary small{font-weight:400;font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.chips button{min-height:34px;font:600 13px/1 ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;padding:0 8px;border-width:1px}
 details.drop{border:2px solid var(--ink);border-radius:6px;margin-top:10px;padding:0 10px}
 details.drop summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none}
 details.drop summary::-webkit-details-marker{display:none}
 details.drop summary::before{content:"▸";margin-right:8px;transition:transform .15s}
 details.drop[open] summary::before{transform:rotate(90deg)}
 details.drop summary span{margin-left:auto;font-weight:400;font-size:13px;color:var(--mute)}
-details.drop .gps{margin:0 0 10px}details.drop table{margin-bottom:10px}
-@media (prefers-reduced-motion:reduce){details.drop summary::before{transition:none}}
-#map{height:calc(100vh - 300px);min-height:300px;border:1px solid var(--line);border-radius:6px;overflow:hidden;position:relative}
+details.drop .gps{margin:0 0 10px}details.drop .nodes{margin-bottom:10px}
+@media (prefers-reduced-motion:reduce){details.drop summary::before,details.cat>summary::before{transition:none}}
+.tech-only{display:none}body.tech .tech-only{display:block}body.tech .op-only{display:none}
+#map{height:calc(100vh - 340px);min-height:300px;border:1px solid var(--line);border-radius:6px;overflow:hidden;position:relative}
 #map .hint{padding:12px}
 .leaflet-tooltip.call{background:var(--bg);color:var(--ink);border:1px solid var(--ink);font:700 12px/1.2 Archivo,system-ui,sans-serif;padding:2px 5px;box-shadow:none}
 .leaflet-tooltip.call::before{display:none}
@@ -88,34 +138,53 @@ details.drop .gps{margin:0 0 10px}details.drop table{margin-bottom:10px}
 #out{background:var(--card);border-radius:6px;padding:8px;min-height:60px;max-height:50vh;overflow:auto}
 pre{margin:0;font:12.5px/1.35 ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 /* log */
-#log{height:calc(100vh - 230px);min-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#log{height:calc(100vh - 290px);min-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 #log .e{color:var(--red);font-weight:700}#log .t{color:var(--mute)}#log .x{color:var(--mute);font-style:italic}
+#log.hideq .q{display:none}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
 label.ck{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}
 label.ck input{min-height:0;width:20px;height:20px}
 #err{display:none;background:var(--red);color:#fff;padding:10px 12px;font-size:14px}
 #err.show{display:block}
 #err a{color:#fff}
-.conn{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 dialog{border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);max-width:340px}
 dialog .row{flex-direction:column;align-items:stretch}
+#nd .row{flex-direction:row}
 dialog::backdrop{background:#0008}
 </style>
 </head>
 <body>
 <div class="app">
 <header>
-  <div class="grow">
-    <h1>FH-TDMA node</h1>
-    <div id="stat"><span class="dot"></span><span id="statT">Not connected</span></div>
+  <div class="top">
+    <div class="grow">
+      <h1>FH-TDMA node</h1>
+      <div id="stat"><span class="dot"></span><span id="statT">Not connected</span></div>
+    </div>
+    <button id="bConn" class="pri">Connect</button>
   </div>
-  <button id="bConn" class="pri">Connect</button>
+  <button id="band" aria-label="Net status, opens the Net tab">
+    <div class="l1"><span id="bandA">Not connected</span><span class="grow" id="bandN"></span></div>
+    <div class="l2" id="bandB">Connect to a node to see the net.</div>
+    <div class="l3" id="bandC"></div>
+  </button>
 </header>
 <div id="err"></div>
 <main>
-  <section id="t-texts" class="cur">
+  <section id="t-net" class="cur">
+    <h2>Net health <span class="grow"></span><button id="bRef" class="sm">Refresh</button></h2>
+    <label class="ck"><input type="checkbox" id="autoRef" checked> Refresh every 30 s</label>
+    <div class="health" id="health"><b id="hWord">Not connected</b><ul id="hWhy"><li>Tap Connect.</li></ul></div>
+    <div class="tiles" id="tiles"></div>
+    <h3>Nodes <small id="nCount"></small><span class="grow"></span><button id="bForget" class="sm" hidden>Forget offline</button></h3>
+    <ul class="nodes" id="nodes"></ul>
+    <p class="hint" id="noNodes">No list yet. Connect, then tap Refresh.</p>
+    <p class="hint">Green: heard lately. Amber: quiet for a while. Red ring: offline (not heard, or dropped by the net manager). Tap a node for its details.</p>
+  </section>
+
+  <section id="t-texts">
     <h2>Texts</h2>
-    <div id="msgs"><p class="hint" id="noMsg">Texts heard on the net and the ones you send show here. Tap a node on the Nodes tab to write to it directly.</p></div>
+    <div id="msgs"><p class="hint" id="noMsg">Texts heard on the net and the ones you send show here. Tap a node on the Net tab, then Text, to write to it directly.</p></div>
     <div class="compose">
       <div class="row">
         <select id="to" aria-label="Send to"><option value="">All</option></select>
@@ -124,15 +193,6 @@ dialog::backdrop{background:#0008}
       </div>
       <div id="cnt">0/200</div>
     </div>
-  </section>
-
-  <section id="t-nodes">
-    <h2>Nodes <span class="grow"></span><button id="bWho" class="sm">Refresh</button></h2>
-    <label class="ck"><input type="checkbox" id="autoWho"> Refresh every 30 s</label>
-    <table><thead><tr><th>Call</th><th class="n">Slot</th><th class="n">Heard</th><th>Dist</th></tr></thead><tbody id="nodes"></tbody></table>
-    <p class="hint" id="noNodes">No list yet. Connect, then tap Refresh.</p>
-    <h2 style="margin-top:20px">GPS <span class="grow"></span><button id="bGps" class="sm">Refresh</button></h2>
-    <dl class="gps" id="gps"><dt>Fix</dt><dd>not read yet</dd></dl>
   </section>
 
   <section id="t-map">
@@ -148,38 +208,85 @@ dialog::backdrop{background:#0008}
   </section>
 
   <section id="t-cmd">
-    <h2>Commands</h2>
-    <div class="keys">
-      <button data-c="who">Who<small>nodes</small></button>
-      <button data-c="gps">GPS<small>time, fix</small></button>
-      <button data-c="status">Status<small>net, radio</small></button>
-      <button data-c="pos">Pos<small>positions</small></button>
-      <button data-c="stats">Stats<small>loss, RSSI</small></button>
-      <button data-c="scan">Scan<small>channels</small></button>
-      <button data-c="set">Settings<small>set</small></button>
-      <button data-c="audio">Audio<small>mic, PTT</small></button>
-      <button data-c="help">Help<small>commands</small></button>
+    <h2><span id="cmdTitle">Tools</span></h2>
+    <label class="switch"><input type="checkbox" id="tech"><span>Technician mode<small>Shows every command, grouped, and the raw command box. Off: operator tools only.</small></span></label>
+
+    <div class="op-only">
+      <div class="lab">Operator tools</div>
+      <div class="keys big">
+        <button id="oRef">Refresh net<small>status, nodes, links</small></button>
+        <button id="oPos">Positions<small>ask everyone's position</small></button>
+        <button id="oRejoin">Rejoin net<small>if this node is on its own</small></button>
+        <button id="oGps">GPS<small>this node's fix</small></button>
+        <button id="oSave">Save log<small>for the test report</small></button>
+        <button id="oWake">Screen on<small id="oWakeS">off</small></button>
+      </div>
+      <dl class="gps" id="oGpsB"><dt>GPS</dt><dd>Tap GPS to read it.</dd></dl>
+      <p class="hint">Texts: the Texts tab. Where everyone is: the Map tab. Problems show in the coloured band at the top and on the Net tab.</p>
     </div>
-    <details class="drop" id="dWho"><summary>Who result <span id="dWhoT"></span></summary>
-      <table><thead><tr><th>Call</th><th class="n">Slot</th><th class="n">Heard</th><th>Dist</th></tr></thead><tbody id="dWhoB"></tbody></table>
-      <p class="hint" id="dWhoE">Tap Who to fill this in.</p></details>
-    <details class="drop" id="dGps"><summary>GPS result <span id="dGpsT"></span></summary>
-      <dl class="gps" id="dGpsB"><dt>Fix</dt><dd>Tap GPS to fill this in.</dd></dl></details>
-    <div class="lab">Modes</div>
-    <div class="keys">
-      <button id="kText">Text mode<small id="kTextS">off</small></button>
-      <button id="kTest">Test<small id="kTestS">on/off</small></button>
-      <button id="kMon">Monitor<small id="kMonS">on/off</small></button>
-      <button data-c="stats reset">Stats<small>reset</small></button>
-      <button data-c="scan all">Scan<small>all channels</small></button>
-      <button id="kSurv">Survey<small id="kSurvS">noise drive: off</small></button>
-      <button id="kBoot">Reboot<small>restart board</small></button>
-      <button id="kBle">Bluetooth<small id="kBleS">set ble on/off</small></button>
+
+    <div class="tech-only">
+      <details class="cat" open><summary>Network <small>net, nodes, time</small></summary>
+        <div class="keys">
+          <button data-c="status">Status<small>net, time, radio</small></button>
+          <button data-c="who">Who<small>nodes</small></button>
+          <button data-c="links">Links<small>who hears whom</small></button>
+          <button id="kRejoin">Rejoin<small>listen again</small></button>
+          <button data-c="scout">Scout<small>other nets, 17 s</small></button>
+          <button data-c="help network">Help<small>network</small></button>
+        </div>
+        <details class="drop" id="dWho"><summary>Who result <span id="dWhoT"></span></summary>
+          <ul class="nodes" id="dWhoB"></ul>
+          <p class="hint" id="dWhoE">Tap Who to fill this in.</p></details>
+        <div class="lab">Settings: tap one, finish it in the box below</div><div class="chips" data-group="net"></div>
+      </details>
+      <details class="cat"><summary>Radio <small>power, channels, survey</small></summary>
+        <div class="keys">
+          <button data-c="scan">Scan<small>busy channels</small></button>
+          <button data-c="scan all">Scan<small>all channels</small></button>
+          <button data-c="scan reset">Scan<small>reset</small></button>
+          <button id="kSurv">Survey<small id="kSurvS">noise drive: off</small></button>
+          <button data-c="help radio">Help<small>radio</small></button>
+        </div>
+        <div class="lab">Settings: tap one, finish it in the box below</div><div class="chips" data-group="radio"></div>
+      </details>
+      <details class="cat"><summary>Messaging <small>texts, voice, audio</small></summary>
+        <div class="keys">
+          <button id="kText">Text mode<small id="kTextS">off</small></button>
+          <button id="kMon">Monitor<small id="kMonS">on/off</small></button>
+          <button data-c="audio">Audio<small>mic, PTT</small></button>
+          <button data-c="help messaging">Help<small>messaging</small></button>
+        </div>
+        <div class="lab">Settings: tap one, finish it in the box below</div><div class="chips" data-group="msg"></div>
+      </details>
+      <details class="cat"><summary>GPS and tracking <small>fix, positions, pins</small></summary>
+        <div class="keys">
+          <button data-c="gps">GPS<small>time, fix</small></button>
+          <button data-c="pos">Pos<small>positions</small></button>
+          <button data-c="pinscan">Pinscan<small>find GPS wires</small></button>
+          <button data-c="help gps">Help<small>GPS</small></button>
+        </div>
+        <details class="drop" id="dGps"><summary>GPS result <span id="dGpsT"></span></summary>
+          <dl class="gps" id="dGpsB"><dt>Fix</dt><dd>Tap GPS to fill this in.</dd></dl></details>
+        <div class="lab">Settings: tap one, finish it in the box below</div><div class="chips" data-group="gps"></div>
+      </details>
+      <details class="cat"><summary>Diagnostics <small>stats, test, board</small></summary>
+        <div class="keys">
+          <button data-c="stats">Stats<small>loss, RSSI</small></button>
+          <button data-c="stats reset">Stats<small>reset</small></button>
+          <button id="kTest">Test<small id="kTestS">on/off</small></button>
+          <button data-c="set">Settings<small>set</small></button>
+          <button id="kBle">Bluetooth<small id="kBleS">set ble on/off</small></button>
+          <button id="kBoot">Reboot<small>restart board</small></button>
+          <button data-c="help">Help<small>all commands</small></button>
+        </div>
+        <div class="lab">Settings: tap one, finish it in the box below</div><div class="chips" data-group="diag"></div>
+      </details>
+      <div class="lab">Any command <span id="rawHint" style="font-weight:400"></span></div>
+      <div class="row"><input id="raw" placeholder="e.g. set power 10" autocomplete="off" autocapitalize="none" enterkeyhint="send"><button id="bRaw">Run</button></div>
+      <div class="lab">Output</div>
+      <div id="out"><pre id="outP" class="hint">The reply to the last command shows here. Setting buttons above put the command in the box; finish it and tap Run.</pre></div>
     </div>
-    <div class="lab">Any command</div>
-    <div class="row"><input id="raw" placeholder="e.g. set power 10" autocomplete="off" autocapitalize="none" enterkeyhint="send"><button id="bRaw">Run</button></div>
-    <div class="lab">Output</div>
-    <div id="out"><pre id="outP" class="hint">The reply to the last command shows here.</pre></div>
   </section>
 
   <section id="t-log">
@@ -188,24 +295,27 @@ dialog::backdrop{background:#0008}
       <button id="bSave" class="sm">Save</button>
       <button id="bCopy" class="sm">Copy</button>
       <button id="bClear" class="sm">Clear</button>
-      <button id="bCsv" class="sm">Survey CSV</button>
+      <button id="bCsv" class="sm tech-only">Survey CSV</button>
       <label class="ck"><input type="checkbox" id="follow" checked> Follow</label>
       <label class="ck"><input type="checkbox" id="stamp" checked> Times</label>
+      <label class="ck"><input type="checkbox" id="hideQ" checked> Hide auto refresh</label>
       <label class="ck"><input type="checkbox" id="wake"> Screen on</label>
     </div>
     <div id="log"><pre id="logP"></pre></div>
+    <p class="hint">Save keeps everything, auto refresh replies included.</p>
   </section>
 </main>
 <nav><div role="tablist">
-  <button role="tab" data-t="texts" aria-selected="true">Texts<b id="nNew"></b></button>
-  <button role="tab" data-t="nodes" aria-selected="false">Nodes</button>
+  <button role="tab" data-t="net" aria-selected="true">Net<b id="nOff"></b></button>
+  <button role="tab" data-t="texts" aria-selected="false">Texts<b id="nNew"></b></button>
   <button role="tab" data-t="map" aria-selected="false">Map</button>
-  <button role="tab" data-t="cmd" aria-selected="false">Commands</button>
+  <button role="tab" data-t="cmd" aria-selected="false" id="tabCmd">Tools</button>
   <button role="tab" data-t="log" aria-selected="false">Log</button>
 </div></nav>
 </div>
 
 <dialog id="dlg"><p id="dlgT"></p><div class="row" id="dlgB"></div></dialog>
+<dialog id="nd" aria-labelledby="ndT"><div class="hd"><span class="dot" id="ndDot"></span><b id="ndT"></b><span class="grow" id="ndS"></span><button class="sm" id="ndX">Close</button></div><div class="bd"><div class="row" id="ndB"></div><dl id="ndL"></dl></div></dialog>
 
 <script>
 {
@@ -345,58 +455,121 @@ class BleLink {
   async close() { this.alive = false; try { this.dev.gatt.disconnect(); } catch (e) {} }
 }
 
-// Demo: a pretend node so the page can be tried without a board.
+
+// Demo: a pretend node so the page can be tried without a board. It is a member of
+// net W6NET, the manager has GPS time, one node goes quiet after a minute.
 class DemoLink {
-  constructor() { this.name = 'demo'; this.mode = 'cmd'; }
+  constructor() { this.name = 'demo'; this.mode = 'cmd'; this.t0 = Date.now(); }
+  get age() { return (Date.now() - this.t0) / 1000; }
+  get gone() { return this.age > 75; }   // N6QRS stops; the manager frees its slot
   async open(onData) {
     this.emit = s => onData(enc.encode(s));
-    this.emit('\r\nFH-TDMA LoRa node demo, net W6NET, W6MRR (ID 1). Type help.\r\n> ');
-    this.timer = setInterval(() => this.async(['[KD2ABC] signal check from the ridge', '* KJ7XYZ joined as KJ7XYZ', '[KJ7XYZ] @W6MRR are you on frequency?'][Math.random() * 3 | 0]), 9000);
+    this.emit('\r\nFH-TDMA LoRa node 0.34.0, net W6NET, W6MRR-3 (ID 1). Type help.\r\n> ');
+    this.timer = setInterval(() => this.async(['[KD2ABC/2] signal check from the ridge', '[KJ7XYZ/4] @W6MRR-3 are you on frequency?'][Math.random() * 2 | 0]), 11000);
     this.k = 0;   // KJ7XYZ drives north-east
-    this.ptimer = setInterval(() => { this.k++; this.async(`[POS KJ7XYZ] ${(37.1402 + this.k * 0.0012).toFixed(5)} ${(-122.0981 + this.k * 0.0016).toFixed(5)} alt 85 m, 48 km/h 045, climb +0.0 m/s`); }, 5000);
+    this.ptimer = setInterval(() => { this.k++; this.async(`[POS KJ7XYZ] ${(37.1402 + this.k * 0.0012).toFixed(5)} ${(-122.0981 + this.k * 0.0016).toFixed(5)} alt 85 m, 48 km/h 045, climb +0.0 m/s, 3.1 km at 051 deg, batt 3.87 V, chip 44 C`); }, 5000);
+    this.gtimer = setTimeout(() => this.async('* N6QRS (N6QRS) silent for 30 frames, slot freed'), 76000);
   }
   async(line) { this.emit('\r\x1b[K' + line + '\r\n' + (this.mode === 'text' ? 'text> ' : '> ')); }
+  reply(l) {
+    const q = this.gone, h = s => String(Math.round(s));
+    if (l === 'who') return 'name      addr  slot  role      heard(s ago)  ID        distance\r\n' +
+      'W6MRR-9      1     1  manager              0  0A1B2C3D  0.8 km\r\n' +
+      'KD2ABC       2     2  deputy1              3  5E6F7A8B  1.2 km\r\n' +
+      'W6MRR-3      3     3  deputy2              0  1A2B3C4D  (me)\r\n' +
+      'KJ7XYZ       4     4                       5  9C0D1E2F  3.1 km\r\n' +
+      (q ? '' : `N6QRS        5     5                     ${h(Math.max(2, this.age - 30)).padStart(3)}  77AA8899  \r\n`);
+    if (l === 'status') return 'Firmware:  0.34.0\r\nNet call:  W6NET (tag 0x5A)\r\nNet role:  member, mode managed, ID 1A2B3C4D, call W6MRR-3\r\n' +
+      `           address 3, N=8, S0=1234\r\n           my positions: 3  map v7  deputies: 2 3  missed beacons ${this.age > 40 ? 1 : 0}\r\n` +
+      'Power:     10 dBm now, max 22 (adaptive, margin 15 dB; farthest KJ7XYZ, path loss 118 dB, needs 9 dBm)\r\nBoard:     chip 41.5 C, battery not measured on this board\r\n' +
+      'Band:      915 (FCC Part 15.247 hopping), 127 channels 902.3-927.5 MHz\r\nRadio:     SF7 BW125.0 kHz CR4/5, preamble 8, 57-byte airtime 92.4 ms, TX latency 2300 us\r\n' +
+      `Time mode: auto, synced (locked), last sync 410 ms ago, last correction ${(Math.random() * 60 - 30).toFixed(0).replace(/^(\d)/, '+$1')} us, crystal +1.42 ppm, steps 2\r\n` +
+      'Time src:  following W6MRR-9 (GPS, ID 0A1B2C3D), heard 1 s ago; GPS PPS none; time steps 2; scouts 3, nets joined 0\r\n' +
+      'Net time:  1798000000.123456 s\r\nHopping:   yes, slot 12345 (frame position 3 of 8), channel 42 (910.7 MHz)\r\nTDMA:      T=120 ms, G=10 ms, frame 0.96 s, time sync every 32 slots (hop schedule), acquisition on ch 63\r\n' +
+      'Text:      0 waiting for ACK, retries 2, 0 ACKs to send\r\nBluetooth: off (set ble on, then reboot)\r\nTest mode: off\r\n';
+    if (l === 'stats') return '  id call        rx  missed  loss%  avgRSSI  lastSNR  lastDt(us)  max|dt|(us)  beacons  heard(s ago)\r\n' +
+      '   1 W6MRR-9   1800       4    0.2    -71.3      9.5         +12           85      900             0\r\n' +
+      '   2 KD2ABC    1650      61    3.6    -94.0      4.0         -40          210        0             3\r\n' +
+      '   4 KJ7XYZ     900     260   22.4   -112.6     -6.5        +130          610        0             5\r\n' +
+      `   5 N6QRS      400      ${q ? 300 : 20}   ${q ? '42.9' : ' 4.8'}   -101.0      1.2         -25          140        0           ${h(Math.max(2, this.age - 30)).padStart(3)}\r\n` +
+      'radio: tx 1200, tx fail 0, late 0, overrun 0, rx 4750, crc err 31, queue full 0, other nets 0, busy-held 2\r\nretune: 0 retried, 0 failed (slot kept silent), 0 radio resets\r\n';
+    if (l === 'links') {
+      const cols = ['W6MRR-9', 'KD2ABC', 'W6MRR-3', 'KJ7XYZ'];
+      const m = { 'W6MRR-9': ['--', '-80/8/99', '-71/9/99', '-108/-3/81'], KD2ABC: ['-81/7/98', '--', '-94/4/96', '-115/-8/52'],
+        'W6MRR-3': ['-72/9/99', '-93/4/97', '--', '-112/-6/74'], KJ7XYZ: ['-109/-4/78', '-116/-9/49', '-113/-7/71', '--'], N6QRS: ['-99/2/95', '.', '-101/1/94', '.'] };
+      let s = 'Links: rows send, columns hear. Cell: RSSI dBm / SNR dB / % of packets heard (? = not yet)\r\n' + ''.padEnd(10) + cols.map(c => ' ' + c.padEnd(12)).join('') + '\r\n';
+      for (const [r, cells] of Object.entries(m)) s += r.padEnd(10) + cells.map(c => ' ' + c.padEnd(12)).join('') + '\r\n';
+      return s + 'Reports from 4 nodes, each about once a minute; `links <call>` for one node.\r\n';
+    }
+    if (l === 'pos') return 'Me (W6MRR-3): 37.12346 -122.12346 alt 41 m, 0 km/h 000, climb +0.0 m/s, 9 sats\r\nReports: every 120 s at most, sooner on 250 m / 150 m climb / 30 deg turn; 12 sent\r\ncall      addr  lat        lon         alt(m)  km/h  crs  climb   dist      brg  age(s)  rssi\r\n' +
+      'W6MRR-9      1   37.12900  -122.12800      55     0  000   +0.0  740 m     327      30    -71\r\nKD2ABC       2   37.13410  -122.13900     612     0  000   +0.0  1.8 km    310      42    -97\r\nKJ7XYZ       4   37.14020  -122.09810      85    48  045   +0.0  3.1 km    051       5   -104\r\n';
+    if (l === 'gps') return 'GPS bytes rx: 52311  sentences ok: 803  checksum fail: 0\r\nUTC:  2026-12-11 01:02:03\r\nFix:  yes  lat 37.123456  lon -122.123456  alt 41.0 m\r\nSats: 9  HDOP: 0.9\r\nPPS:  none seen (needs a fix, and PPS wired to GPIO7)\r\n';
+    if (l === 'rejoin') return 'Rejoining: dropped this node\'s time and net, listening for a net.\r\n';
+    if (l.startsWith('help')) return '-- Network --\r\n  status               net role, time sync and source, radio, texts\r\n  (demo: the rest of help)\r\n';
+    if (l === 'text') { this.mode = 'text'; return 'Text mode. Messages go to all nodes in net W6NET (max 200 chars).\r\nTo address one node, start with @ and its call sign, e.g. @W6MRR-2 hello\r\nEach text is acknowledged; you see who heard it. Type exit to leave.\r\n'; }
+    if (/^set monitor (on|off)$/.test(l)) return `Texts addressed to other nodes (@CALL): ${l.endsWith('on') ? 'shown' : 'hidden'}\r\n`;
+    if (/^survey on/.test(l)) {
+      clearInterval(this.sv); let n = 0;
+      this.sv = setInterval(() => { n++; const f = (-112 + 6 * Math.sin(n / 4)).toFixed(1); this.async(`${600 + 5 * n},2026-12-11T21:${String(n % 60).padStart(2, '0')}:00Z,${(37.4 + n * 0.0004).toFixed(6)},-122.100000,30,48,9,3,${f},${(f - 3).toFixed(1)},${(+f + 9).toFixed(1)},${(+f + 1).toFixed(1)},-71.0,${n % 7},127,${((n % 7) * 0.8).toFixed(1)},915.100,${(+f + 9).toFixed(1)},-58.0,-63.5`); }, 5000);
+      return '# drive survey: 127 channels 902.3-927.5 MHz + out-of-band probes (cell 871-892, paging 929-932 MHz), a row every 5 s, busy above -90 dBm.\r\n# Not transmitting meanwhile (this node is off the net). survey off to stop.\r\nuptime_s,utc,lat,lon,alt_m,speed_kmh,sats,sweeps,floor_dbm,floor_min_dbm,floor_max_dbm,avg_dbm,peak_dbm,busy_ch,channels,busy_pct,worst_mhz,worst_avg_dbm,cell_dbm,paging_dbm\r\n';
+    }
+    if (l === 'survey off') { clearInterval(this.sv); return '# drive survey off after some rows; back on the net.\r\n'; }
+    if (/^test (on|off)$/.test(l)) return l.endsWith('on') ? "Test mode on. Type 'test off' to stop, 'stats' for a summary.\r\n" : 'Test mode off.\r\n';
+    return `(demo node: '${l}' is not simulated)\r\n`;
+  }
   async write(bytes) {
     const s = new TextDecoder().decode(bytes);
     for (const raw of s.split('\r')) {
       if (raw === '\x03') { this.mode = 'cmd'; this.emit('\r\nBack to command mode.\r\n> '); continue; }
-      if (raw === '' ) continue;
+      if (raw === '') continue;
       const l = raw.trim();
       this.emit(l + '\r\n');
       let out = '';
       if (this.mode === 'text') {
         if (/^(exit|quit|\/exit|\/quit|\/q)$/i.test(l)) { this.mode = 'cmd'; out = 'Back to command mode.\r\n'; }
-        else { out = `[me] ${l}\r\n`; const short = l.slice(0, 15) + (l.length >= 16 ? '...' : ''); setTimeout(() => this.async(l.startsWith('@') ? `[delivered to ${l.slice(1).split(' ')[0]}] "${short}"` : `[heard by 2: KD2ABC, KJ7XYZ] "${short}"`), 1500); }
-      } else if (l === 'who') out = 'name      addr  slot  role      heard(s ago)  ID        distance\r\nW6MRR        1     1  manager              0  1A2B3C4D  (me)\r\nKD2ABC       2     2  deputy1              3  5E6F7A8B  1.2 km\r\nKJ7XYZ       3     3                        11  9C0D1E2F  \r\n';
-      else if (l === 'pos') out = 'Me (W6MRR): 37.12346 -122.12346 alt 41 m, 0 km/h 000, climb +0.0 m/s, 9 sats\r\nReports: every 120 s at most, sooner on 250 m / 150 m climb / 30 deg turn; 12 sent\r\ncall      addr  lat        lon         alt(m)  km/h  crs  climb   dist      brg  age(s)  rssi\r\nKD2ABC       2   37.13410  -122.13900     612     0  000   +0.0  1.8 km    310      42    -97\r\nKJ7XYZ       3   37.14020  -122.09810      85    48  045   +0.0  3.1 km    051       5   -104\r\n';
-      else if (l === 'gps') out = 'GPS bytes rx: 52311  sentences ok: 803  checksum fail: 0\r\nUTC:  2026-12-11 01:02:03\r\nFix:  yes  lat 37.123456  lon -122.123456  alt 41.0 m\r\nSats: 9  HDOP: 0.9\r\nPPS:  412 pulses, last 220 ms ago\r\n';
-      else if (l === 'text') { this.mode = 'text'; out = 'Text mode. Messages go to all nodes in net W6NET (max 200 chars).\r\nTo address one node, start with @ and its call sign, e.g. @W6MRR-2 hello\r\nEach text is acknowledged; you see who heard it. Type exit to leave.\r\n'; }
-      else if (/^set monitor (on|off)$/.test(l)) out = `Texts addressed to other nodes (@CALL): ${l.endsWith('on') ? 'shown' : 'hidden'}\r\n`;
-      else if (/^survey on/.test(l)) {
-        out = '# drive survey: 127 channels 902.3-927.5 MHz + out-of-band probes (cell 871-892, paging 929-932 MHz), a row every 5 s, busy above -90 dBm.\r\n# Not transmitting meanwhile (this node is off the net). survey off to stop.\r\nuptime_s,utc,lat,lon,alt_m,speed_kmh,sats,sweeps,floor_dbm,floor_min_dbm,floor_max_dbm,avg_dbm,peak_dbm,busy_ch,channels,busy_pct,worst_mhz,worst_avg_dbm,cell_dbm,paging_dbm\r\n';
-        clearInterval(this.sv); let n = 0;
-        this.sv = setInterval(() => { n++; const f = (-112 + 6 * Math.sin(n / 4)).toFixed(1); this.async(`${600 + 5 * n},2026-12-11T21:${String(n % 60).padStart(2, '0')}:00Z,${(37.4 + n * 0.0004).toFixed(6)},-122.100000,30,48,9,3,${f},${(f - 3).toFixed(1)},${(+f + 9).toFixed(1)},${(+f + 1).toFixed(1)},-71.0,${n % 7},127,${((n % 7) * 0.8).toFixed(1)},915.100,${(+f + 9).toFixed(1)},-58.0,-63.5`); }, 5000);
-      }
-      else if (l === 'survey off') { clearInterval(this.sv); out = '# drive survey off after some rows; back on the net.\r\n'; }
-      else if (/^test (on|off)$/.test(l)) out = l.endsWith('on') ? "Test mode on. Type 'test off' to stop, 'stats' for a summary.\r\n" : 'Test mode off.\r\n';
-      else out = `(demo node: '${l}' is not simulated)\r\n`;
+        else { out = `[me] ${l}\r\n`; const short = l.slice(0, 15) + (l.length >= 16 ? '...' : ''); setTimeout(() => this.async(l.startsWith('@') ? `[delivered to ${l.slice(1).split(' ')[0]}] "${short}"` : `[heard by 3: W6MRR-9, KD2ABC, KJ7XYZ] "${short}"`), 1500); }
+      } else out = this.reply(l);
       this.emit(out + (this.mode === 'text' ? 'text> ' : '> '));
     }
   }
-  async close() { clearInterval(this.timer); clearInterval(this.sv); clearInterval(this.ptimer); }
+  async close() { clearInterval(this.timer); clearInterval(this.sv); clearInterval(this.ptimer); clearTimeout(this.gtimer); }
 }
 
 /* ---------- state ---------- */
 let link = null, mode = '?', partial = '', lastSent = '';
 const dec = new TextDecoder();
 const logLines = [];           // {t, s, k}
-let capture = null;            // lines of the reply to the last command
-let whoRows = null, gpsRows = null;
+let cur = null;                // the command running: {c, show, echoed, lines}
+let whoRows = null, gpsRows = null, statsRows = null, linksTab = null;
 let posTable = false;
-let nodes = [], myCall = '', monitor = null, test = null, bleOn = null, unread = 0;
+let myCall = '', netCall = '', monitor = null, test = null, bleOn = null, unread = 0;
 const msgs = [];
 // Drive survey (`survey on`): its CSV rows, kept apart from the log so they are never trimmed.
 const surv = { on: null, header: '', rows: [] };
+// Every node the page has heard of, offline ones too: call -> record.
+const roster = {};
+let whoAt = 0;                 // when the last `who` list ended
+// The last `status`, line by line.
+const st = { at: 0 };
+let gpsInfo = null;            // this node's `gps`
+let radioCnt = null;           // the radio: line of `stats`
+let prevMissed = null;
+
+const nodeRec = call => roster[call] || (roster[call] = { call });
+const LS = 'fhtdma.roster.';
+function saveRoster() {
+  if (!netCall) return;
+  const keep = {};
+  for (const n of Object.values(roster)) if (!n.me && n.heardAt) keep[n.call] = { heardAt: n.heardAt, role: n.role || '', addr: n.addr };
+  try { localStorage.setItem(LS + netCall, JSON.stringify(keep)); } catch (e) {}
+}
+function loadRoster() {
+  try {
+    const keep = JSON.parse(localStorage.getItem(LS + netCall) || '{}');
+    for (const [call, k] of Object.entries(keep)) { const n = nodeRec(call); if (!n.heardAt || k.heardAt > n.heardAt) Object.assign(n, k); if (n.listed == null) n.listed = false; }
+  } catch (e) {}
+}
+function heard(n, t) { if (t && (!n.heardAt || t > n.heardAt)) n.heardAt = t; }
 
 function setMode(m) {
   mode = m;
@@ -406,6 +579,7 @@ function setMode(m) {
   $('kText').classList.toggle('act', m === 'text');
   $('bConn').textContent = link ? 'Disconnect' : 'Connect';
   $('bConn').className = link ? '' : 'pri';
+  redraw();
 }
 
 /* ---------- incoming stream ---------- */
@@ -426,54 +600,110 @@ function onData(bytes) {
   else if (p === '> ') { setMode('cmd'); endCapture(); }
 }
 
+// Lines that arrive on their own (texts, events, positions), never part of a reply.
+const ASYNC = /^(\* |\[|\$POS|! )/;
 function handleLine(line) {
   let kind = '';
   const pm = line.match(/^(text> |> )(.*)$/);
   if (pm) {
     setMode(pm[1] === '> ' ? 'cmd' : 'text'); line = pm[1] + pm[2]; kind = 'x';
-    if (capture && pm[2].trim() === lastSent) capture.echoed = true;
+    endTables();
+    if (cur && pm[2].trim() === cur.c) cur.echoed = true;
   }
-  if (line === '' ) return;
-  addLog(line, kind || (/^! /.test(line) ? 'e' : ''));
+  if (line === '') return;
+  if (!kind && /^! /.test(line)) kind = 'e';
+  const quiet = !pm && cur && cur.echoed && !cur.show && !ASYNC.test(line);
+  addLog(line, kind, quiet || (pm && cur && !cur.show && cur.c === pm[2].trim()));
   if (pm) return;                                  // our own echo
-  if (capture && capture.echoed) capture.push(line);
+  if (cur && cur.echoed && !ASYNC.test(line)) cur.lines.push(line);
   parse(line);
+}
+
+// Tables end at the next prompt (or the next line that isn't a row).
+function endTables() {
+  if (whoRows) applyWho(whoRows);
+  if (statsRows) applyStats(statsRows);
+  if (linksTab) applyLinks(linksTab);
+  whoRows = statsRows = linksTab = null; posTable = false;
 }
 
 function parse(l) {
   let m;
   if (/^Text mode\./.test(l)) setMode('text');
   else if (/^Back to command mode/.test(l)) setMode('cmd');
-  if ((m = l.match(/^FH-TDMA LoRa node \S+, net (\S+), (\S+)/))) myCall = m[2];
+  if ((m = l.match(/^FH-TDMA LoRa node (\S+), net (\S+), (\S+)/))) { st.fw = m[1]; setNet(m[2]); myCall = m[3]; }
   // who table
-  if (/^name\s+addr\s+slot\s+role/.test(l)) { whoRows = []; return; }
+  if (/^name\s+addr\s+slot\s+role/.test(l)) { endTables(); whoRows = []; return; }
   if (whoRows) {
     m = l.match(/^(\S{1,11})\s+(\d+)\s+(-?\d+)\s+(?:(manager|deputy[123])\s+)?(\d+)\s+([0-9A-F]{8})\s*(.*)$/);
-    if (m) { whoRows.push({ call: m[1], addr: +m[2], slot: +m[3], role: m[4] || '', heard: +m[5], id: m[6], dist: m[7] === '(me)' ? '' : m[7], me: m[7] === '(me)' }); return; }
-    if (l === '(directory empty)') whoRows = [];
-    nodes = whoRows; whoRows = null; drawNodes();
+    if (m) { whoRows.push({ call: m[1], addr: +m[2], slot: +m[3], role: m[4] || '', heard: +m[5], id: m[6], dist: m[7] === '(me)' ? '' : m[7].trim(), me: m[7] === '(me)' }); return; }
+    if (l === '(directory empty)') whoRows = whoRows.length ? whoRows : [];
+    applyWho(whoRows); whoRows = null;
+    if (l === '(directory empty)') return;
   }
+  // stats table
+  if (/^\s+id call\s+rx\s+missed/.test(l)) { endTables(); statsRows = []; return; }
+  if (statsRows) {
+    m = l.match(/^\s*(\d+) (\S*)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(\S+)\s+(\S+)\s+(\d+)\s+(\d+)\s*$/);
+    if (m) { statsRows.push({ addr: +m[1], call: m[2], rx: +m[3], missed: +m[4], loss: +m[5], rssi: +m[6], snr: +m[7], dt: m[8] === '-' ? null : +m[8], maxdt: m[9] === '-' ? null : +m[9], heard: +m[11] }); return; }
+    if (l === '(no nodes heard yet)') { applyStats([]); statsRows = null; return; }
+    applyStats(statsRows); statsRows = null;
+  }
+  if ((m = l.match(/^radio: tx (\d+), tx fail (\d+), late (\d+), overrun (\d+), rx (\d+), crc err (\d+)/))) { radioCnt = { tx: +m[1], txFail: +m[2], late: +m[3], rx: +m[5], crc: +m[6], at: Date.now() }; redraw(); }
+  if ((m = l.match(/^retune: (\d+) retried, (\d+) failed/)) && radioCnt) { radioCnt.retuneFail = +m[2]; }
+  // links matrix
+  if (/^Links: rows send, columns hear/.test(l)) { endTables(); linksTab = { cols: null, rows: {} }; return; }
+  if (linksTab) {
+    if (/^Reports from \d+ node/.test(l)) { applyLinks(linksTab); linksTab = null; return; }
+    if (!linksTab.cols) { linksTab.cols = []; for (let x = 11; x < l.length; x += 13) linksTab.cols.push(l.slice(x, x + 12).trim()); return; }
+    const row = l.slice(0, 10).trim(), cells = [];
+    for (let i = 0; i < linksTab.cols.length; i++) cells.push(l.slice(11 + 13 * i, 23 + 13 * i).trim());
+    if (row) { linksTab.rows[row] = cells; return; }
+    applyLinks(linksTab); linksTab = null;
+  }
+  // status
+  parseStatus(l);
   // gps
-  if (/^GPS bytes rx:/.test(l)) gpsRows = [['Data', l.replace(/^GPS /, '')]];
+  if (/^GPS bytes rx:/.test(l)) { gpsRows = [['Data', l.replace(/^GPS /, '')]]; gpsInfo = { at: Date.now(), bytes: +(l.match(/rx: (\d+)/) || [0, 0])[1] }; }
   else if (gpsRows) {
-    m = l.match(/^(UTC|Fix|Sats|PPS):\s+(.*)$/);
-    if (m) { gpsRows.push([m[1], m[2]]); if (m[1] === 'PPS') { drawGps(gpsRows); gpsRows = null; } }
+    m = l.match(/^(UTC|Fix|Sats|PPS|Net):\s+(.*)$/);
+    if (m) {
+      gpsRows.push([m[1], m[2]]);
+      if (m[1] === 'Fix') gpsInfo.fix = /^yes/.test(m[2]) ? 'yes' : /^stale/.test(m[2]) ? 'stale' : 'no';
+      if (m[1] === 'Sats') { gpsInfo.sats = +(m[2].match(/^(\d+)/) || [0, 0])[1]; gpsInfo.hdop = (m[2].match(/HDOP: ([\d.]+)/) || [])[1]; }
+      if (m[1] === 'PPS') { gpsInfo.pps = /pulses, last (\d+) ms/.test(m[2]) && +m[2].match(/last (\d+) ms/)[1] < 2000 ? 'steady' : /not wired/.test(m[2]) ? 'not wired' : /none/.test(m[2]) ? 'none' : 'old'; drawGps(gpsRows); }
+      if (m[1] === 'Net') { drawGps(gpsRows); gpsRows = null; }
+    }
     else if (/^\s+No data from GPS/.test(l)) gpsRows.push(['Note', l.trim()]);
+    else { drawGps(gpsRows); gpsRows = null; }
   }
   // positions: [POS CALL] lines, $POS csv lines, the pos table, and gps / pos for this node
-  if ((m = l.match(/^\[POS (\S+)\] (-?\d+\.\d+) (-?\d+\.\d+) alt (-?\d+) m( \(fixed\))?, (\d+) km\/h (\d+), climb ([+-]?\d+\.\d) m\/s/)))
+  if ((m = l.match(/^\[POS (\S+)\] (-?\d+\.\d+) (-?\d+\.\d+) alt (-?\d+) m( \(fixed\))?, (\d+) km\/h (\d+), climb ([+-]?\d+\.\d) m\/s/))) {
+    const b = l.match(/, batt (\d+\.\d+) V/), t = l.match(/, chip (-?\d+) C/);
     addPos(m[1], +m[2], +m[3], { alt: +m[4], kmh: +m[6], crs: +m[7], climb: +m[8], fixed: !!m[5] });
-  else if ((m = l.match(/^\$POS,([^,]+),\d+,\d+,(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+),(-?[\d.]+)/)))
+    board(m[1], b ? +b[1] : null, t ? +t[1] : null);
+  }
+  else if ((m = l.match(/^\$POS,([^,]+),\d+,\d+,(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+),(-?[\d.]+),(\d+),([\d.]+),(\d+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/))) {
     addPos(m[1], +m[2], +m[3], { alt: +m[4], kmh: +m[5], crs: +m[6], climb: +m[7] });
+    const n = nodeRec(m[1]);
+    n.sats = +m[8]; n.hdop = +m[9]; n.rssiLast = +m[12]; n.snrLast = +m[13];
+    board(m[1], +m[10] ? +m[10] / 1000 : null, +m[11] ? +m[11] : null);
+  }
   else if ((m = l.match(/^Me \((\S+)\): (-?\d+\.\d+) (-?\d+\.\d+) alt (-?\d+) m, (\d+) km\/h (\d+)/)))
     addPos(m[1], +m[2], +m[3], { alt: +m[4], kmh: +m[5], crs: +m[6], mine: true, fixed: /fixed position/.test(l) });
-  else if (/^call\s+addr\s+lat\s+lon/.test(l)) posTable = true;
+  else if (/^call\s+addr\s+lat\s+lon/.test(l)) { endTables(); posTable = true; }
   else if (posTable) {
-    m = l.match(/^(\S{1,11})\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+([+-]?\d+\.\d)\s+.*?\s(\d+)\s+(-?\d+)$/);
-    if (m) addPos(m[1], +m[2], +m[3], { alt: +m[4], kmh: +m[5], crs: +m[6], climb: +m[7], age: +m[8] });
+    m = l.match(/^(\S{1,11})\s+(\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+([+-]?\d+\.\d)\s+.*?\s(\d+)\s+(-?\d+)$/);
+    if (m) { addPos(m[1], +m[3], +m[4], { alt: +m[5], kmh: +m[6], crs: +m[7], climb: +m[8], age: +m[9] }); const n = nodeRec(m[1]); n.addr = +m[2]; n.rssiLast = +m[10]; }
     else posTable = false;
   }
   if ((m = l.match(/^Fix:\s+yes\s+lat (-?[\d.]+)\s+lon (-?[\d.]+)\s+alt (-?[\d.]+) m/)) && myCall) addPos(myCall, +m[1], +m[2], { alt: +m[3], mine: true });
+  // net events
+  if ((m = l.match(/^\* (\S+) joined as (\S+)/))) { const n = nodeRec(m[1]); n.listed = true; heard(n, Date.now()); n.offAt = 0; redraw(); }
+  if ((m = l.match(/^\* (\S+) \(([^)]*)\) silent for (\d+) frames, slot freed/))) { const n = nodeRec(m[1]); n.listed = false; n.offAt = Date.now(); redraw(); }
+  if ((m = l.match(/^\* Net: (.*)$/))) { st.role = m[1]; redraw(); }
+  if ((m = l.match(/^\* Time from (\S+) \((GPS|free-running), ID ([0-9A-F]{8})\)/))) { st.tsrc = { call: m[1], kind: m[2], id: m[3] }; redraw(); }
+  if ((m = l.match(/^\* Time from ID ([0-9A-F]{8}) \((GPS|free-running)\)/))) { st.tsrc = { call: 'ID ' + m[1], kind: m[2], id: m[1] }; redraw(); }
   // drive survey CSV
   if (/^uptime_s,/.test(l)) { if (l !== surv.header) { surv.header = l; surv.rows = []; } surv.on = true; drawModes(); return; }
   if (surv.header && /^\d+,/.test(l)) { surv.rows.push(l); drawModes(); return; }
@@ -486,6 +716,7 @@ function parse(l) {
   if (/^Test mode on/.test(l)) { test = true; drawModes(); }
   if (/^Test mode (off|is off)/.test(l)) { test = false; drawModes(); }
   if (/^Test mode is on/.test(l)) { test = true; drawModes(); }
+  if (/^Test mode: (on|off)/.test(l)) { test = /on/.test(l); drawModes(); }
   // texts
   if ((m = l.match(/^\[me\] (.*)$/))) addMsg({ mine: true, text: m[1] });
   else if ((m = l.match(/^\[(delivered to [^\]]+|not acknowledged[^\]]*|heard by [^\]]+)\] "(.*)"$/))) setStatus(m[2], m[1]);
@@ -494,49 +725,279 @@ function parse(l) {
   else if ((m = l.match(/^\[([^\]]{1,16})\] (.*)$/)) && !/^(POS |TX voice|RX voice|bridge$)/.test(m[1])) {
     const from = m[1].replace(/\/\d+$/, '');
     addMsg({ from, text: m[2] });
+    if (from !== myCall) heard(nodeRec(from), Date.now());
   }
 }
 
-function setStatus(short, status) {
-  const pre = short.replace(/\.\.\.$/, '');
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const x = msgs[i];
-    if (x.mine && !x.done && x.text.startsWith(pre)) { x.meta = status; x.done = true; drawMsgs(); return; }
-  }
+function setNet(c) {
+  if (c === netCall) return;
+  netCall = c;
+  for (const k of Object.keys(roster)) delete roster[k];
+  loadRoster();
+  redraw();
 }
 
-/* ---------- log ---------- */
-const hhmmss = d => d.toTimeString().slice(0, 8);
-function addLog(s, k) {
-  const e = { t: new Date(), s, k };
-  logLines.push(e);
-  if (logLines.length > 5000) logLines.splice(0, 1000);
-  if (logLines.length % 1000 === 0) drawLog(); else appendLog(e);
+function parseStatus(l) {
+  let m;
+  const now = Date.now();
+  if ((m = l.match(/^Firmware:\s+(\S+)/))) { st.fw = m[1]; st.at = now; st.board = null; st.tsrcLine = false; }
+  else if ((m = l.match(/^Net call:\s+(\S+)/))) setNet(m[1]);
+  else if ((m = l.match(/^Net role:\s+([^,]+), mode (\S+), ID ([0-9A-F]{8}), call (\S+)/))) { st.role = m[1]; st.netmode = m[2]; myCall = m[4]; st.missed = null; st.at = now; }
+  else if ((m = l.match(/^\s+.*missed beacons (\d+)/))) st.missed = +m[1];
+  else if ((m = l.match(/^Board:\s+(.*)$/))) {
+    const t = m[1].match(/chip (-?[\d.]+) C/), b = m[1].match(/battery ([\d.]+) V/);
+    st.board = { temp: t ? +t[1] : null, batt: b ? +b[1] : null };
+    if (myCall) board(myCall, st.board.batt, st.board.temp);
+  }
+  else if ((m = l.match(/^Time mode:\s+(\S+), (synced|NOT synced) \(([^)]+)\)(.*)$/))) {
+    st.timeMode = m[1]; st.synced = m[2] === 'synced'; st.quality = m[3];
+    const c = m[4].match(/last correction ([+-]?\d+) us/), p = m[4].match(/crystal ([+-]?[\d.]+) ppm/), a = m[4].match(/last sync (\d+) ms ago/);
+    st.corr = c ? +c[1] : null; st.ppm = p ? +p[1] : null; st.syncAge = a ? +a[1] : null;
+    if (st.timeMode === 'gps') st.tsrc = { call: myCall, kind: 'GPS', own: true };
+    if (st.timeMode === 'local') st.tsrc = { call: myCall, kind: 'local', own: true };
+  }
+  else if ((m = l.match(/^Time src:\s+(.*)$/))) {
+    const s = m[1]; let x;
+    st.tsrcLine = true;
+    if ((x = s.match(/^following (.+?) \((GPS|free-running), ID ([0-9A-F]{8})\), heard (\d+) s ago/))) st.tsrc = { call: x[1], kind: x[2], id: x[3], heard: +x[4], holding: /holding time/.test(s) };
+    else if (/^own GPS, time source/.test(s)) st.tsrc = { call: myCall, kind: 'GPS', own: true };
+    else if (/^own GPS/.test(s)) st.tsrc = { call: myCall, kind: 'GPS', own: true, quiet: true };
+    else if (/^time source \(free-running\)/.test(s)) st.tsrc = { call: myCall, kind: 'free-running', own: true, moving: /moving|handing/.test(s) };
+    else if (/^listening/.test(s)) st.tsrc = null;
+    x = s.match(/GPS PPS (steady|none)/); st.pps = x ? x[1] : null;
+  }
+  else if ((m = l.match(/^(?:TDMA|Slots):.*frame ([\d.]+) s/))) st.frame = +m[1];
+  else if ((m = l.match(/^Hopping:\s+(yes|off)/))) st.hopping = m[1] === 'yes';
+  else if (/^(Hopping|Fixed):\s+waiting for time sync/.test(l)) st.hopping = false;
+  else if ((m = l.match(/^Power:\s+(.*)$/))) st.power = m[1];
+  else return;
+  st.at = st.at || now;
+  redraw();
 }
-function logHtml(e) { return (stamp ? `<span class="t">${hhmmss(e.t)} </span>` : '') + (e.k ? `<span class="${e.k}">${esc(e.s)}</span>` : esc(e.s)) + '\n'; }
-let stamp = true;
-function appendLog(e) { $('logP').insertAdjacentHTML('beforeend', logHtml(e)); follow(); }
-function drawLog() { $('logP').innerHTML = logLines.map(logHtml).join(''); follow(); }
-function follow() { if ($('follow').checked) $('log').scrollTop = $('log').scrollHeight; }
-function logText() { return logLines.map(e => `${hhmmss(e.t)} ${e.s}`).join('\n') + '\n'; }
+
+function board(call, batt, temp) {
+  const n = nodeRec(call);
+  if (batt != null) n.batt = batt;
+  if (temp != null) n.temp = temp;
+  n.boardAt = Date.now();
+}
+
+function applyWho(rows) {
+  const now = Date.now();
+  for (const n of Object.values(roster)) n.listed = false;
+  for (const r of rows) {
+    const n = nodeRec(r.call);
+    Object.assign(n, { addr: r.addr, slot: r.slot, role: r.role, id: r.id, me: r.me, listed: true, offAt: 0 });
+    if (!r.me) n.dist = r.dist;
+    heard(n, now - r.heard * 1000);
+    if (r.me) myCall = r.call;
+  }
+  whoAt = now;
+  saveRoster();
+  redraw();
+}
+function applyStats(rows) {
+  const now = Date.now();
+  for (const r of rows) {
+    let n = r.call ? nodeRec(r.call) : Object.values(roster).find(x => x.addr === r.addr);
+    if (!n) continue;
+    n.addr = r.addr;
+    n.stats = r; n.statsAt = now;
+    heard(n, now - r.heard * 1000);
+  }
+  redraw();
+}
+function cell(s) {
+  const m = s && s.match(/^-(\d+)\/(-?\d+)\/(\d+|\?)$/);
+  return m ? { rssi: -m[1], snr: +m[2], pct: m[3] === '?' ? null : +m[3] } : null;
+}
+function applyLinks(t) {
+  if (!t.cols) return;
+  const now = Date.now(), mi = t.cols.indexOf(myCall), mine = t.rows[myCall];
+  for (const [row, cells] of Object.entries(t.rows)) {
+    if (row === myCall || /^id \d+$/.test(row)) continue;
+    const n = nodeRec(row);
+    n.lkIn = mi >= 0 ? cell(cells[mi]) : null;                       // this node hears it
+    const ci = t.cols.indexOf(row);
+    n.lkOut = mine && ci >= 0 ? cell(mine[ci]) : null;               // it hears this node
+    // How well the rest of the net hears it, for the dashboard.
+    const all = cells.map(cell).filter(c => c && c.pct != null).map(c => c.pct);
+    n.lkNet = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : null;
+    n.lkAt = now;
+  }
+  redraw();
+}
+
+/* ---------- judging what we have ---------- */
+const frameS = () => st.frame || 1;
+const lateS = () => Math.max(30, 15 * frameS());
+const offS = () => Math.max(60, 30 * frameS() + 10);   // the manager frees a slot after 30 frames
+function nodeState(n) {
+  if (n.me || n.call === myCall) return 'me';
+  if (n.offAt && (!n.heardAt || n.heardAt <= n.offAt)) return 'off';
+  if (whoAt && n.listed === false) return 'off';
+  if (!n.heardAt) return 'unknown';
+  const age = (Date.now() - n.heardAt) / 1000;
+  return age <= lateS() ? 'on' : age <= offS() ? 'late' : 'off';
+}
+const STATE_WORD = { me: 'this node', on: 'online', late: 'quiet', off: 'offline', unknown: 'not heard' };
+// Packet delivery: the link reports (both ways) when there are any, else this node's own count.
+function delivery(n) {
+  const a = n.lkIn && n.lkIn.pct, b = n.lkOut && n.lkOut.pct;
+  if (a != null || b != null) return { pct: Math.min(a ?? 100, b ?? 100), in: a, out: b, src: 'links' };
+  if (n.stats && n.stats.rx + n.stats.missed > 0) return { pct: Math.round(100 - n.stats.loss), in: Math.round(100 - n.stats.loss), out: null, src: 'stats' };
+  return null;
+}
+// SF7 decodes down to about -7.5 dB SNR.
+function linkQ(n) {
+  const d = delivery(n);
+  const snr = n.lkIn ? n.lkIn.snr : n.stats ? n.stats.snr : n.snrLast ?? null;
+  if (!d && snr == null) return null;
+  const pct = d ? d.pct : 100;
+  if (pct < 60 || (snr != null && snr < -7)) return 'poor';
+  if (pct < 90 || (snr != null && snr < 0)) return 'fair';
+  return 'good';
+}
+const Q_WORD = { good: 'Good', fair: 'Fair', poor: 'Poor' };
+function syncGrade() {
+  if (!st.at) return null;
+  if (st.timeMode === 'local') return { lvl: 1, word: 'Local time', sub: 'set time local: no net time' };
+  if (!st.synced) return { lvl: 2, word: 'Not synced', sub: st.quality };
+  const q = st.quality, c = st.corr;
+  if (q === 'reference') return { lvl: 0, word: 'Reference', sub: 'this node\'s GPS PPS' };
+  if (q === 'lost') return { lvl: 2, word: 'Sync lost', sub: '' };
+  if (q === 'holdover') return { lvl: 1, word: 'Holdover', sub: 'no time beacon lately, running on its crystal' };
+  if (q === 'acquiring') return { lvl: 1, word: 'Acquiring', sub: c != null ? `last correction ${fmtUs(c)}` : '' };
+  const lvl = c != null && Math.abs(c) > 1000 ? 1 : 0;
+  return { lvl, word: lvl ? 'Locked, loose' : 'Locked', sub: c != null ? `last correction ${fmtUs(c)}` : '' };
+}
+const fmtUs = u => Math.abs(u) >= 1000 ? `${(u / 1000).toFixed(1)} ms` : `${u > 0 ? '+' : ''}${u} µs`;
+function tsrcText(short) {
+  const t = st.tsrc;
+  if (!st.at) return '';
+  if (!t) return st.timeMode === 'auto' ? 'looking for a time source' : '';
+  if (t.own) return t.kind === 'GPS' ? (t.quiet ? 'own GPS (another GPS node leads)' : 'own GPS, time source for the net') : t.kind === 'local' ? 'own clock (local)' : 'this node, free-running (no GPS)';
+  return short ? `${t.call} (${t.kind})` : `from ${t.call} (${t.kind === 'GPS' ? 'GPS time' : 'free-running, no GPS'})${t.heard != null ? `, heard ${t.heard} s ago` : ''}${t.holding ? ', holding' : ''}`;
+}
+function roleText() {
+  const r = st.role || '';
+  if (/manager/.test(r)) return { lvl: 0, word: 'Net manager', on: true };
+  if (r === 'member') return { lvl: 0, word: 'On net', on: true };
+  if (/static/.test(r)) return { lvl: 0, word: 'Static slots', on: true };
+  if (/joining/.test(r)) return { lvl: 1, word: 'Joining', on: false };
+  if (/listening/.test(r)) return { lvl: 2, word: 'Searching for a net', on: false };
+  if (/off/.test(r)) return { lvl: 2, word: 'Not slotted', on: false };
+  return { lvl: 1, word: r || 'Reading status…', on: false };
+}
+function others() { return Object.values(roster).filter(n => n.call !== myCall && !n.me); }
+function health() {
+  const why = [];
+  let lvl = 0;
+  const bump = (l, s) => { lvl = Math.max(lvl, l); why.push(s); };
+  if (!link) return { lvl: -1, word: 'Not connected', why: ['Tap Connect.'] };
+  if (!st.at) return { lvl: -1, word: 'Reading the node…', why: ['Waiting for status.'] };
+  const r = roleText(); if (r.lvl) bump(r.lvl, r.word + (st.role ? ` (${st.role})` : ''));
+  const s = syncGrade(); if (s && s.lvl) bump(s.lvl, `${s.word}${s.sub ? ': ' + s.sub : ''}`);
+  const nn = others(), off = nn.filter(n => nodeState(n) === 'off'), late = nn.filter(n => nodeState(n) === 'late');
+  if (off.length) bump(1, `${off.length} offline: ${off.map(n => n.call).join(', ')}`);
+  if (late.length) bump(1, `${late.length} quiet: ${late.map(n => n.call).join(', ')}`);
+  const poor = nn.filter(n => nodeState(n) !== 'off' && linkQ(n) === 'poor');
+  if (poor.length) bump(1, `Weak link: ${poor.map(n => n.call).join(', ')}`);
+  if (st.missed != null && prevMissed != null && st.missed > prevMissed) bump(1, `Missed ${st.missed - prevMissed} manager beacon${st.missed - prevMissed > 1 ? 's' : ''} lately`);
+  if (Date.now() - st.at > 120000) bump(1, `Status is ${ago(st.at)}: tap Refresh`);
+  if (!why.length) why.push(`${nn.filter(n => nodeState(n) === 'on').length + 1} node${nn.length ? 's' : ''} on the net, sync good.`);
+  return { lvl, word: ['All good', 'Check', 'Problem'][lvl], why };
+}
+const LVL = ['good', 'check', 'bad'];
 
 /* ---------- drawing ---------- */
+let drawT = null;
+function redraw() { if (!drawT) drawT = setTimeout(() => { drawT = null; drawAll(); }, 60); }
+function drawAll() { drawBand(); drawHealth(); drawNodes(); drawDetail(); }
+
+function drawBand() {
+  const b = $('band');
+  const h = health();
+  b.className = h.lvl < 0 ? '' : LVL[h.lvl];
+  if (!link) { $('bandA').textContent = 'Not connected'; $('bandN').textContent = ''; $('bandB').textContent = 'Connect to a node to see the net.'; $('bandC').textContent = ''; return; }
+  if (!st.at) { $('bandA').textContent = 'Connected'; $('bandN').textContent = myCall; $('bandB').textContent = 'Reading the node…'; $('bandC').textContent = ''; return; }
+  const r = roleText(), s = syncGrade(), nn = others();
+  const on = nn.filter(n => nodeState(n) === 'on').length, off = nn.filter(n => nodeState(n) === 'off').length;
+  $('bandA').textContent = `${r.word}${netCall ? ' · ' + netCall : ''}`;
+  $('bandN').textContent = myCall ? `${myCall}${/deputy|manager/.test(roster[myCall]?.role || '') ? ' · ' + roster[myCall].role : ''}` : '';
+  $('bandB').textContent = `Sync: ${s ? s.word : '?'}${s && s.sub && s.lvl === 0 && st.corr != null ? ` (${fmtUs(st.corr)})` : ''} · Time ${tsrcText(true) || '?'}`;
+  const first = h.why.find(w => !/^(\d+ (offline|quiet):|Holdover|Acquiring|Locked|Not synced|Sync lost)/.test(w));
+  $('bandC').textContent = `${on + 1} of ${nn.length + 1} online${off ? ` · offline: ${nn.filter(n => nodeState(n) === 'off').map(n => n.call).join(', ')}` : ''}${h.lvl && first ? ' · ' + first : ''}`;
+  $('nOff').textContent = off || '';
+}
+
+function tile(k, v, s, lvl) { return `<div class="tile ${lvl == null ? '' : LVL[lvl]}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${esc(s || '')}</div></div>`; }
+function drawHealth() {
+  const h = health();
+  $('health').className = 'health ' + (h.lvl < 0 ? '' : LVL[h.lvl]);
+  $('hWord').textContent = h.word;
+  $('hWhy').innerHTML = h.why.map(w => `<li>${esc(w)}</li>`).join('');
+  if (!link || !st.at) { $('tiles').innerHTML = ''; return; }
+  const r = roleText(), s = syncGrade(), nn = others();
+  const on = nn.filter(n => nodeState(n) === 'on'), off = nn.filter(n => nodeState(n) === 'off');
+  const dl = nn.filter(n => nodeState(n) !== 'off').map(delivery).filter(Boolean);
+  const avg = dl.length ? Math.round(dl.reduce((a, d) => a + d.pct, 0) / dl.length) : null;
+  const worst = nn.filter(n => nodeState(n) !== 'off' && delivery(n)).sort((a, b) => delivery(a).pct - delivery(b).pct)[0];
+  const dts = nn.map(n => n.stats && n.stats.maxdt).filter(x => x != null);
+  const me = roster[myCall] || {};
+  const g = gpsInfo;
+  let t = '';
+  t += tile('Net', r.word, `${netCall || ''}${st.role ? ' · ' + st.role : ''}${st.missed ? ` · ${st.missed} missed beacon${st.missed > 1 ? 's' : ''}` : ''}`, r.lvl);
+  t += tile('Sync', s ? s.word : '?', [s && s.sub, st.ppm != null ? `crystal ${st.ppm > 0 ? '+' : ''}${st.ppm} ppm` : '', dts.length ? `worst node error ${fmtUs(Math.max(...dts)).replace('+', '')}` : ''].filter(Boolean).join(' · '), s ? s.lvl : null);
+  t += tile('Time source', st.tsrc ? (st.tsrc.own ? 'This node' : st.tsrc.call) : 'none yet', tsrcText(false).replace(/^from \S+ /, ''), st.tsrc ? 0 : st.timeMode === 'auto' ? 2 : null);
+  t += tile('Nodes online', `${on.length + 1} of ${nn.length + 1}`, off.length ? `offline: ${off.map(n => n.call).join(', ')}` : 'none offline', off.length ? 1 : 0);
+  t += tile('Delivery', avg == null ? 'not measured' : `${avg}% avg`, worst ? `lowest ${worst.call} ${delivery(worst).pct}%` : 'from link reports (each node, once a minute)', avg == null ? null : avg < 60 ? 2 : avg < 90 ? 1 : 0);
+  t += tile('Radio', radioCnt ? `${radioCnt.crc} CRC errors` : 'not read', radioCnt ? `rx ${radioCnt.rx}, tx ${radioCnt.tx}, tx fail ${radioCnt.txFail}${radioCnt.retuneFail ? `, retune fail ${radioCnt.retuneFail}` : ''}` : 'Stats fills this in', radioCnt ? (radioCnt.txFail || radioCnt.retuneFail ? 1 : 0) : null);
+  t += tile('This node GPS', g ? (g.fix === 'yes' ? `Fix, ${g.sats} sats` : g.bytes === 0 ? 'No GPS data' : g.fix === 'stale' ? 'Fix stale' : `No fix, ${g.sats ?? 0} sats`) : 'not read', g ? `PPS ${g.pps || '?'}${g.hdop ? ', HDOP ' + g.hdop : ''} · ${ago(g.at)}` : 'GPS fills this in', g ? (g.fix === 'yes' ? 0 : 1) : null);
+  t += tile('This node board', me.temp != null ? `${me.temp} °C chip` : st.fw ? 'no reading' : '?', me.batt != null ? `battery ${me.batt.toFixed(2)} V` : st.board ? 'battery not measured on this board' : `needs firmware 0.34 or later${st.fw ? ' (has ' + st.fw + ')' : ''}`, null);
+  $('tiles').innerHTML = t;
+}
+
+function nodeLi(n) {
+  const s = nodeState(n), q = linkQ(n), d = delivery(n);
+  const role = n.role ? `<span class="badge">${esc(n.role)}</span>` : '';
+  const ts = st.tsrc && !st.tsrc.own && st.tsrc.call === n.call ? '<span class="badge">time source</span>' : st.tsrc && st.tsrc.own && s === 'me' ? '<span class="badge">time source</span>' : '';
+  const right = s === 'me' ? 'me' : n.heardAt ? ago(n.heardAt) : '–';
+  const bits = [];
+  if (s !== 'me') bits.push(STATE_WORD[s] + (s === 'off' && n.heardAt ? ` since ${hhmmss(new Date(n.heardAt)).slice(0, 5)}` : ''));
+  if (q && s !== 'off') bits.push(`<span class="q-${q}">link ${Q_WORD[q]}</span>`);
+  if (d && s !== 'off') bits.push(`${d.pct}%`);
+  const rssi = n.lkIn ? n.lkIn.rssi : n.stats ? Math.round(n.stats.rssi) : n.rssiLast;
+  if (rssi != null && s !== 'me' && s !== 'off') bits.push(`${rssi} dBm`);
+  if (n.batt != null) bits.push(`${n.batt.toFixed(2)} V`);
+  if (n.temp != null) bits.push(`${n.temp} °C`);
+  if (n.dist) bits.push(esc(n.dist));
+  return `<li class="${s}" tabindex="0" data-call="${esc(n.call)}"><span class="st" aria-label="${STATE_WORD[s]}"></span><span class="c">${esc(n.call)}${role}${ts}</span><span class="r">${right}</span><span class="d">${bits.join(' · ')}</span></li>`;
+}
+function sortedNodes() {
+  const rank = { me: 0, on: 1, late: 2, unknown: 3, off: 4 };
+  return Object.values(roster).sort((a, b) => rank[nodeState(a)] - rank[nodeState(b)] || (a.addr ?? 999) - (b.addr ?? 999) || a.call.localeCompare(b.call));
+}
 function drawNodes() {
-  $('noNodes').style.display = nodes.length ? 'none' : '';
-  if (!nodes.length) $('noNodes').textContent = 'Directory empty: no nodes heard yet.';
-  $('nodes').innerHTML = $('dWhoB').innerHTML = nodes.map(n => `<tr class="${n.me ? 'me' : ''}" data-call="${esc(n.call)}"><td>${esc(n.call)}${n.role ? `<div class="role">${esc(n.role)}</div>` : ''}</td><td class="n">${n.slot < 0 ? '–' : n.slot}</td><td class="n">${n.heard} s</td><td>${esc(n.dist)}</td></tr>`).join('');
-  $('dWhoE').style.display = nodes.length ? 'none' : '';
-  if (!nodes.length) $('dWhoE').textContent = 'Directory empty: no nodes heard yet.';
-  $('dWhoT').textContent = `${nodes.length} node${nodes.length === 1 ? '' : 's'} · ${hhmmss(new Date())}`;
-  const me = nodes.find(n => n.me); if (me) myCall = me.call;
+  const list = sortedNodes();
+  $('noNodes').style.display = list.length ? 'none' : '';
+  if (!list.length && whoAt) $('noNodes').textContent = 'Directory empty: no nodes heard yet.';
+  $('nodes').innerHTML = list.map(nodeLi).join('');
+  $('dWhoB').innerHTML = list.filter(n => n.listed).map(nodeLi).join('');
+  $('dWhoE').style.display = list.some(n => n.listed) ? 'none' : '';
+  if (whoAt) $('dWhoT').textContent = `${list.filter(n => n.listed).length} listed · ${hhmmss(new Date(whoAt))}`;
+  const nn = others(), off = nn.filter(n => nodeState(n) === 'off').length;
+  $('nCount').textContent = list.length ? `${nn.length - off + 1} online${off ? `, ${off} offline` : ''}` : '';
+  $('bForget').hidden = !off;
   const cur = $('to').value;
-  $('to').innerHTML = '<option value="">All</option>' + nodes.filter(n => !n.me).map(n => `<option>${esc(n.call)}</option>`).join('');
+  $('to').innerHTML = '<option value="">All</option>' + nn.map(n => `<option>${esc(n.call)}</option>`).join('');
   if ([...$('to').options].some(o => o.value === cur)) $('to').value = cur;
 }
 function drawGps(rows) {
-  $('gps').innerHTML = $('dGpsB').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('dGpsB').innerHTML = $('oGpsB').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   const fix = (rows.find(r => r[0] === 'Fix') || [])[1] || '';
   $('dGpsT').textContent = `${/^yes/.test(fix) ? 'fix' : 'no fix'} · ${hhmmss(new Date())}`;
+  redraw();
 }
 function drawModes() {
   $('kMonS').textContent = monitor == null ? 'on/off' : monitor ? 'on: all @CALL texts' : 'off: mine only';
@@ -548,6 +1009,69 @@ function drawModes() {
   $('kBleS').textContent = bleOn == null ? 'set ble on/off' : bleOn ? 'on: FH-' + (myCall || 'mycall') : 'off';
   $('kBle').classList.toggle('act', !!bleOn);
 }
+
+/* ---------- node detail ---------- */
+let ndCall = null;
+function openNode(call) { ndCall = call; drawDetail(); if (!$('nd').open) $('nd').showModal(); }
+$('ndX').onclick = () => { $('nd').close(); ndCall = null; };
+$('nd').addEventListener('close', () => { ndCall = null; });
+function drawDetail() {
+  if (!ndCall) return;
+  const n = roster[ndCall] || { call: ndCall };
+  const s = nodeState(n), d = delivery(n), q = linkQ(n), p = posns[n.call];
+  $('ndT').textContent = n.call;
+  $('ndDot').style.background = s === 'on' ? 'var(--ok)' : s === 'late' ? 'var(--warn)' : s === 'off' ? 'var(--red)' : s === 'me' ? 'var(--ink)' : 'var(--mute)';
+  $('ndS').textContent = s === 'me' ? 'this node' : STATE_WORD[s];
+  const row = (k, v) => v == null || v === '' ? '' : `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  const grp = g => `<div class="grp">${esc(g)}</div>`;
+  const pct = c => c ? (c.pct == null ? 'measuring' : c.pct + '%') : '–';
+  const sigl = c => c ? `${c.rssi} dBm, SNR ${c.snr > 0 ? '+' : ''}${c.snr} dB` : null;
+  let h = '';
+  h += grp('Status');
+  h += row('State', `<b>${s === 'me' ? 'This node' : STATE_WORD[s][0].toUpperCase() + STATE_WORD[s].slice(1)}</b>`);
+  if (s !== 'me') h += row('Last heard', n.heardAt ? `${ago(n.heardAt)} <small>(${hhmmss(new Date(n.heardAt))})</small>` : 'not heard');
+  h += row('Role', esc([n.role || (n.listed ? 'member' : ''), st.tsrc && ((st.tsrc.own && s === 'me') || st.tsrc.call === n.call) ? 'time source' : ''].filter(Boolean).join(', ')));
+  h += row('Address / slot', n.addr != null ? `${n.addr}${n.slot != null && n.slot >= 0 ? ' / ' + n.slot : ''}` : null);
+  if (s === 'me') {
+    const g = syncGrade();
+    h += grp('Time');
+    h += row('Sync', g ? `<b>${esc(g.word)}</b>${g.sub ? ', ' + esc(g.sub) : ''}` : null);
+    h += row('Time source', esc(tsrcText(false)));
+    if (st.ppm != null) h += row('Crystal', `${st.ppm > 0 ? '+' : ''}${st.ppm} ppm`);
+  } else {
+    h += grp(s === 'off' ? 'Link (last known, before it went offline)' : 'Link');
+    h += row('Link quality', q ? `<b class="q-${q}">${Q_WORD[q]}</b>` : 'not measured yet');
+    if (d) h += row('Packet delivery', `<b>${d.pct}%</b>${d.src === 'stats' ? ' (this node\'s count)' : ' (the weaker direction)'}`);
+    h += row('This node hears it', n.lkIn ? `${sigl(n.lkIn)}, ${pct(n.lkIn)} of packets` : null);
+    h += row('It hears this node', n.lkOut ? `${sigl(n.lkOut)}, ${pct(n.lkOut)} of packets` : null);
+    if (n.lkNet != null) h += row('Rest of the net hears it', `${n.lkNet}% on average`);
+    if (n.stats) {
+      h += row('RSSI (average)', `${n.stats.rssi} dBm`);
+      h += row('SNR (last)', `${n.stats.snr > 0 ? '+' : ''}${n.stats.snr} dB`);
+      h += row('Packets', `${n.stats.rx} heard, ${n.stats.missed} missed (${(100 - n.stats.loss).toFixed(1)}% delivered since stats reset)`);
+      if (n.stats.dt != null) h += row('Timing error', `${fmtUs(n.stats.dt)} last, ${fmtUs(n.stats.maxdt).replace('+', '')} worst`);
+    } else if (n.rssiLast != null) h += row('RSSI (last report)', `${n.rssiLast} dBm`);
+    if (!n.lkIn && !n.stats) h += row('Delivery', 'Refresh fills this in (links and stats)');
+  }
+  h += grp('GPS and position');
+  if (s === 'me' && gpsInfo) h += row('GPS', esc(`${gpsInfo.fix === 'yes' ? 'fix' : gpsInfo.fix === 'stale' ? 'fix stale' : 'no fix'}, ${gpsInfo.sats ?? 0} sats, PPS ${gpsInfo.pps || '?'}`));
+  else if (p) h += row('GPS', esc(p.fixed ? 'fixed position (no GPS)' : `position report ${ago(p.t)}${n.sats != null ? `, ${n.sats} sats` : ''}`));
+  else h += row('GPS', 'no position reports heard');
+  if (p) h += row('Position', `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}${p.alt != null ? `, ${Math.round(p.alt)} m` : ''}${p.kmh ? `, ${Math.round(p.kmh)} km/h` : ''}`);
+  if (n.dist) h += row('Distance', esc(n.dist));
+  h += grp('Board');
+  h += row('Battery', n.batt != null ? `${n.batt.toFixed(2)} V` : 'not measured (T-Beam PMU only)');
+  h += row('Temperature', n.temp != null ? `${n.temp} °C (ESP32-S3 chip, a few degrees above the air)` : 'not reported');
+  $('ndL').innerHTML = h;
+  $('ndB').innerHTML = (s === 'me' ? '' : `<button class="pri" data-a="text">Text ${esc(n.call)}</button>`) + (p ? '<button data-a="map">On map</button>' : '') + '<button data-a="ref">Refresh</button>';
+}
+$('ndB').onclick = e => {
+  const a = e.target.dataset.a, call = ndCall; if (!a) return;
+  if (a === 'text') { $('nd').close(); textTo(call); }
+  if (a === 'map') { $('nd').close(); tab('map'); loadMap()?.then(() => { const p = posns[call]; if (p && map) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 14)); }); }
+  if (a === 'ref') refreshAll(true);
+};
+
 function addMsg(x) {
   x.t = new Date();
   x.dm = /^@\S+ /.test(x.text);
@@ -561,32 +1085,58 @@ function drawMsgs() {
   $('msgs').insertAdjacentHTML('beforeend', msgs.map(x => `<div class="msg${x.mine ? ' mine' : ''}${x.dm ? ' dm' : ''}"><span class="who">${esc(x.mine ? 'Me' : x.from)}</span>${esc(x.text)}<span class="meta">${hhmmss(x.t)}${x.mine ? ' · ' + esc(x.meta || 'sending…') : ''}</span></div>`).join(''));
   if ($('t-texts').classList.contains('cur')) window.scrollTo(0, document.body.scrollHeight);
 }
+function setStatus(short, status) {
+  const pre = short.replace(/\.\.\.$/, '');
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const x = msgs[i];
+    if (x.mine && !x.done && x.text.startsWith(pre)) { x.meta = status; x.done = true; drawMsgs(); return; }
+  }
+}
+
+/* ---------- log ---------- */
+const hhmmss = d => d.toTimeString().slice(0, 8);
+function addLog(s, k, q) {
+  const e = { t: new Date(), s, k, q };
+  logLines.push(e);
+  if (logLines.length > 20000) logLines.splice(0, 2000);
+  if (logLines.length % 2000 === 0) drawLog(); else appendLog(e);
+}
+function logHtml(e) { return `<span${e.q ? ' class="q"' : ''}>` + (stamp ? `<span class="t">${hhmmss(e.t)} </span>` : '') + (e.k ? `<span class="${e.k}">${esc(e.s)}</span>` : esc(e.s)) + '\n</span>'; }
+let stamp = true;
+function appendLog(e) { $('logP').insertAdjacentHTML('beforeend', logHtml(e)); follow(); }
+function drawLog() { $('logP').innerHTML = logLines.map(logHtml).join(''); follow(); }
+function follow() { if ($('follow').checked) $('log').scrollTop = $('log').scrollHeight; }
+function logText() { return logLines.map(e => `${hhmmss(e.t)} ${e.s}`).join('\n') + '\n'; }
 
 /* ---------- sending ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let busy = Promise.resolve(), lastText = '';
-function queue(fn) { busy = busy.then(fn).catch(e => addLog('page: ' + e.message, 'e')); return busy; }
+let busy = Promise.resolve(), lastText = '', pending = 0;
+function queue(fn) { pending++; busy = busy.then(fn).catch(e => addLog('page: ' + e.message, 'e')).finally(() => pending--); return busy; }
 async function sendRaw(s) { if (!link) throw new Error('Not connected'); await link.write(enc.encode(s)); }
 async function waitMode(m, ms = 1500) { const t0 = Date.now(); while (mode !== m && Date.now() - t0 < ms) await sleep(40); }
+async function waitIdle(ms = 2500) { const t0 = Date.now(); while (cur && Date.now() - t0 < ms) await sleep(40); }
 
 // Run a command, leaving text mode first (in text mode every line is sent as a text).
+// show = false: an auto refresh; the reply is parsed but not put in the output box.
 function cmd(c, show = true) {
   if (!link) { showErr('Connect to a node first.'); return; }
   return queue(async () => {
     if (mode !== 'cmd') { await sendRaw('\x03'); await waitMode('cmd'); }
+    cur = { c, show, echoed: false, lines: [] };
     lastSent = c;
-    capture = show ? [] : null;
     if (show) { $('outP').classList.remove('hint'); $('outP').textContent = '> ' + c + '\n…'; }
     if (show && c === 'who') $('dWho').open = true;
     if (show && c === 'gps') $('dGps').open = true;
     await sendRaw(c + '\r');
-    await sleep(250);
+    await waitIdle();                                // wait for the prompt, so replies don't mix
+    cur = null;
   });
 }
 function endCapture() {
-  if (!capture || !capture.echoed) return;
-  const lines = capture; capture = null;
-  $('outP').textContent = '> ' + lastSent + '\n' + (lines.length ? lines.join('\n') : '(no reply)');
+  endTables();
+  if (!cur || !cur.echoed) return;
+  const x = cur; cur = null;
+  if (x.show) $('outP').textContent = '> ' + x.c + '\n' + (x.lines.length ? x.lines.join('\n') : '(no reply)');
 }
 function sendText() {
   const body = $('txt').value.trim();
@@ -606,6 +1156,28 @@ function sendText() {
   });
 }
 function count() { $('cnt').textContent = `${$('txt').value.length + ($('to').value && !/^@/.test($('txt').value) ? $('to').value.length + 2 : 0)}/200`; }
+
+// Everything the dashboard needs, one command after another.
+let refN = 0;
+function refreshAll(show = false) {
+  if (!link) return showErr('Connect to a node first.');
+  if (st.missed != null) prevMissed = st.missed;
+  const list = ['status', 'who', 'stats', 'links'];
+  if (refN++ % 2 === 0 || show) list.push('pos');
+  if (!gpsInfo || refN % 4 === 1 || show) list.push('gps');
+  for (const c of list) cmd(c, false);
+}
+let refTimer = null;
+function autoRef() {
+  clearInterval(refTimer);
+  if ($('autoRef').checked) refTimer = setInterval(() => {
+    if (link && mode === 'cmd' && pending === 0 && document.visibilityState === 'visible' && !surv.on) refreshAll();
+    else redraw();
+  }, 30000);
+}
+$('autoRef').onchange = autoRef;
+// Ages and online/offline states move on their own.
+setInterval(redraw, 5000);
 
 /* ---------- connect ---------- */
 const isAndroid = /Android/i.test(navigator.userAgent);
@@ -628,17 +1200,18 @@ async function connect(kind) {
     showErr(esc('Could not connect: ' + e.message + '.' + hint));
   }
 }
+function lost() { link = null; cur = null; for (const k of Object.keys(st)) delete st[k]; st.at = 0; gpsInfo = null; radioCnt = null; prevMissed = null; setMode('?'); }
 async function useLink(l) {
-  l.onLost = () => { addLog('page: connection lost', 'e'); link = null; setMode('?'); };
+  l.onLost = () => { addLog('page: connection lost', 'e'); lost(); };
   await l.open(onData);
   link = l; setMode('?');
   addLog(`page: connected (${l.name})`, 'x');
   await sleep(300);
   await sendRaw('\r');                             // reprints the prompt, which tells the mode
   await sleep(400);
-  if (!nodes.length) cmd('who', false);
+  refreshAll();
 }
-async function disconnect() { const l = link; link = null; setMode('?'); await l?.close(); addLog('page: disconnected', 'x'); }
+async function disconnect() { const l = link; lost(); await l?.close(); addLog('page: disconnected', 'x'); }
 
 $('bConn').onclick = async () => {
   if (link) return disconnect();
@@ -653,10 +1226,50 @@ $('bConn').onclick = async () => {
   if (i < opts.length) connect(opts[i][1]);
 };
 
+/* ---------- operator / technician ---------- */
+// Setting buttons: put the command in the box to finish. [command, what it does]
+const CHIPS = {
+  net: [['set call ', 'net call sign, same on every node'], ['set mycall ', 'this node\'s call sign'], ['set group ', 'orthogonal nets: group call | off'], ['set netnum ', 'orthogonal nets: 0-9'],
+    ['set netmode ', 'managed | static'], ['set listen ', 'seconds to listen for a manager'], ['set n ', 'starting N, 2-256'], ['set id ', 'static mode: slot'], ['set time ', 'auto | gps | local'],
+    ['set netmove ', 'on | off'], ['set bridge ', 'on | off (Pi bridge)']],
+  radio: [['set power ', 'max TX power, dBm'], ['set apc ', 'adaptive power on | off'], ['set apcmargin ', 'dB above sensitivity, 5-40'], ['set band ', '915 | 33cm | 70cm'], ['set sf ', '7 | 6 | 5'], ['set bw ', '125 | 62.5'],
+    ['set hop ', 'on | off'], ['set ch ', 'channel 0-126'], ['set freq ', 'MHz | hop (ham bands)'], ['set base70 ', '70cm first channel, MHz'], ['set block ', 'MHz[-MHz] | clear'], ['set unblock ', 'MHz[-MHz]'],
+    ['set hopadapt ', 'on | off'], ['set hopbusy ', '% busy, 5-90'], ['set lbt ', 'dBm | off'], ['set survey ', 'on | off'], ['set stationid ', 'both | cw | fsk | lora'], ['set idfreq ', 'MHz | default']],
+  msg: [['set retries ', '0-5'], ['set voice ', 'on | off'], ['set codec ', '2400 | 1600 | 1200'], ['audio loop ', 'on | off | ptt | codec'], ['audio tone ', 'on | off'], ['audio meter ', 'on | off'],
+    ['audio mic ', 'left | right'], ['audio gain ', 'dB, -40 to 30'], ['audio micgain ', 'dB, -10 to 30']],
+  gps: [['set posint ', 'seconds, 10-3600, 0 = off'], ['set posecho ', 'line | csv | off'], ['set pos ', '<lat> <lon> [alt] | gps'], ['set gps ', '<rx> [tx] [pps], then reboot']],
+  diag: [['test on', 'ping in every own slot'], ['test off', ''], ['set interval ', 'test ping ms, hop off'], ['set powersave ', 'on | off'], ['set lightsleep ', 'on | off'], ['set ble ', 'on | off, then reboot']]
+};
+document.querySelectorAll('.chips[data-group]').forEach(d => {
+  d.innerHTML = CHIPS[d.dataset.group].map(([c, h]) => `<button data-fill="${esc(c)}" title="${esc(h)}" data-h="${esc(h)}">${esc(c.trim())}</button>`).join('');
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fill]'); if (!b) return;
+  $('raw').value = b.dataset.fill; $('rawHint').textContent = b.dataset.h ? '· ' + b.dataset.h : '';
+  $('raw').focus(); $('raw').scrollIntoView({ block: 'center' });
+});
+function setTech(on) {
+  document.body.classList.toggle('tech', on);
+  $('tech').checked = on;
+  $('cmdTitle').textContent = on ? 'Commands' : 'Tools';
+  $('tabCmd').textContent = on ? 'Commands' : 'Tools';
+  try { localStorage.setItem('fhtdma.tech', on ? '1' : '0'); } catch (e) {}
+}
+$('tech').onchange = e => setTech(e.target.checked);
+setTech((() => { try { return localStorage.getItem('fhtdma.tech') === '1'; } catch (e) { return false; } })());
+
 /* ---------- controls ---------- */
 document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => cmd(b.dataset.c));
-$('bWho').onclick = () => cmd('who');
-$('bGps').onclick = () => cmd('gps');
+$('bRef').onclick = () => refreshAll(true);
+$('band').onclick = () => tab('net');
+$('oRef').onclick = () => { refreshAll(true); tab('net'); };
+$('oPos').onclick = () => { cmd('pos', false); tab('map'); };
+$('oGps').onclick = () => cmd('gps', false);
+$('oSave').onclick = () => download(logText(), 'text/plain', 'fhtdma-log');
+$('oWake').onclick = () => { $('wake').checked = !$('wake').checked; $('wake').onchange({ target: $('wake') }); };
+const rejoin = async () => { if (!link) return showErr('Connect to a node first.'); if (await ask('Rejoin the net? This node drops its time and net and listens for up to about 2 minutes, then joins the net it hears. Use it when the node is on a net of its own.', ['Rejoin', 'Cancel'], 0) === 0) cmd('rejoin'); };
+$('oRejoin').onclick = rejoin; $('kRejoin').onclick = rejoin;
+$('bForget').onclick = () => { for (const n of others()) if (nodeState(n) === 'off') delete roster[n.call]; saveRoster(); redraw(); };
 $('kText').onclick = () => { if (!link) return showErr('Connect to a node first.'); queue(async () => { if (mode === 'text') { await sendRaw('exit\r'); await waitMode('cmd'); } else { await sendRaw('text\r'); await waitMode('text'); } }); };
 $('kMon').onclick = () => cmd('set monitor ' + (monitor ? 'off' : 'on'));
 $('kBle').onclick = async () => {
@@ -678,18 +1291,14 @@ $('kSurv').onclick = async () => {
   cmd('survey on');
 };
 $('kBoot').onclick = async () => { if (await ask('Restart the board?', ['Reboot', 'Cancel'], 0) === 0) cmd('reboot'); };
-$('bRaw').onclick = () => { const c = $('raw').value.trim(); if (c) { cmd(c); $('raw').value = ''; } };
+$('bRaw').onclick = () => { const c = $('raw').value.trim(); if (c) { cmd(c); $('raw').value = ''; $('rawHint').textContent = ''; } };
 $('raw').onkeydown = e => { if (e.key === 'Enter') $('bRaw').onclick(); };
 $('bSend').onclick = sendText;
 $('txt').onkeydown = e => { if (e.key === 'Enter') sendText(); };
-$('txt').oninput = count; $('to').onchange = () => { count(); $('txt').placeholder = $('to').value ? `Direct text to ${$('to').value}` : 'Text to the net'; };
-$('dWhoB').onclick = e => $('nodes').onclick(e);
-$('nodes').onclick = e => {
-  const tr = e.target.closest('tr'); if (!tr || tr.classList.contains('me')) return;
-  $('to').value = tr.dataset.call; $('to').onchange(); tab('texts'); $('txt').focus();
-};
-let whoTimer = null;
-$('autoWho').onchange = e => { clearInterval(whoTimer); if (e.target.checked) whoTimer = setInterval(() => { if (link && mode === 'cmd') cmd('who', false); }, 30000); };
+$('txt').oninput = count; $('to').onchange = () => { count(); const n = roster[$('to').value]; $('txt').placeholder = $('to').value ? `Direct text to ${$('to').value}${n && nodeState(n) === 'off' ? ' (offline)' : ''}` : 'Text to the net'; };
+const pick = e => { const li = e.target.closest('li[data-call]'); if (li) openNode(li.dataset.call); };
+$('nodes').onclick = pick; $('dWhoB').onclick = pick;
+$('nodes').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } };
 
 function download(text, type, name) {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -702,16 +1311,20 @@ function download(text, type, name) {
 }
 $('bSave').onclick = () => download(logText(), 'text/plain', 'fhtdma-log');
 $('bCsv').onclick = () => {
-  if (!surv.rows.length) { ask('No survey rows yet. Start one with Commands > Survey.', ['OK'], 0); return; }
+  if (!surv.rows.length) { ask('No survey rows yet. Start one with Commands > Radio > Survey.', ['OK'], 0); return; }
   download(surv.header + '\n' + surv.rows.join('\n') + '\n', 'text/csv', 'fhtdma-survey');
 };
 $('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(logText()); $('bCopy').textContent = 'Copied'; } catch (e) { $('bCopy').textContent = 'Copy failed'; } setTimeout(() => $('bCopy').textContent = 'Copy', 1500); };
 $('bClear').onclick = () => { logLines.length = 0; drawLog(); };
 $('stamp').onchange = e => { stamp = e.target.checked; drawLog(); };
+$('hideQ').onchange = e => { $('log').classList.toggle('hideq', e.target.checked); follow(); };
+$('log').classList.add('hideq');
 let lock = null;
 $('wake').onchange = async e => {
   try { if (e.target.checked) { lock = await navigator.wakeLock.request('screen'); } else { await lock?.release(); lock = null; } }
   catch (err) { e.target.checked = false; }
+  $('oWakeS').textContent = $('wake').checked ? 'on' : 'off';
+  $('oWake').classList.toggle('act', $('wake').checked);
 };
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('wake').checked) try { lock = await navigator.wakeLock.request('screen'); } catch (e) {} });
 
@@ -729,6 +1342,8 @@ function addPos(call, lat, lon, o) {
   if (!last || dist(last[0], last[1], lat, lon) > 10) { p.track.push([lat, lon]); if (p.track.length > 300) p.track.shift(); }
   Object.assign(p, o, { lat, lon, t, mine: o.mine || p.mine || call === myCall });
   delete p.age;
+  if (!p.mine && call !== myCall) heard(nodeRec(call), t);
+  redraw();
   drawMap();
 }
 function dist(a1, o1, a2, o2) {
@@ -822,9 +1437,10 @@ function tab(t) {
 }
 document.querySelectorAll('nav [data-t]').forEach(b => b.onclick = () => tab(b.dataset.t));
 
-if (navigator.usb) navigator.usb.addEventListener('disconnect', e => { if (link && link.dev === e.device) { link.alive = false; link = null; setMode('?'); addLog('page: USB unplugged', 'e'); } });
+if (navigator.usb) navigator.usb.addEventListener('disconnect', e => { if (link && link.dev === e.device) { link.alive = false; lost(); addLog('page: USB unplugged', 'e'); } });
 if (!navigator.usb && !navigator.serial && !navigator.bluetooth && isIOS) showErr(esc(IOS_HINT));
 else if (!navigator.usb && !navigator.serial && !navigator.bluetooth) showErr(window.isSecureContext ? 'This browser has no USB or Bluetooth access. Use Chrome on Android, or Chrome or Edge on a PC. Demo node still works.' : 'USB and Bluetooth need a secure (https) page. Demo node still works.');
+autoRef();
 setMode('?');
 drawModes();
 }

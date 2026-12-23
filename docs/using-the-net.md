@@ -96,8 +96,12 @@ set pos gps               use the GPS again
 A received report prints like:
 
 ```
-[POS W6MRR-2] 37.33180 -122.03120 alt 25 m, 0 km/h 000, climb +0.0 m/s, 1.2 km at 045 deg
+[POS W6MRR-2] 37.33180 -122.03120 alt 25 m, 0 km/h 000, climb +0.0 m/s, 1.2 km at 045 deg, chip 41 C
 ```
+
+The end shows the sender's battery voltage (`batt 3.92 V`, T-Beam only) and chip
+temperature (`chip 41 C`, ESP32-S3 boards) when it measures them. `status` shows the
+same for this node on its `Board:` line.
 
 and with `set posecho csv`:
 

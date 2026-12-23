@@ -9,6 +9,7 @@ namespace pmu {
 
 static const uint8_t ADDR = 0x34;  // AXP192 and AXP2101 share the address
 static const char* s_name = "not found";
+static uint8_t s_chip = 0;  // 1 = AXP192, 2 = AXP2101
 
 static int readReg(uint8_t r) {
   Wire.beginTransmission(ADDR);
@@ -32,16 +33,20 @@ void begin() {
     // AXP192 (T-Beam v1.0/v1.1): LDO2 = LoRa, LDO3 = GPS, DCDC1 = OLED/3V3 header,
     // DCDC3 = ESP32 (keep it on). Both LDOs to 3.3 V, then enable.
     s_name = "AXP192";
+    s_chip = 1;
     writeReg(0x28, 0xFF);                       // LDO2 and LDO3 = 3.3 V
     int en = readReg(0x12);
     if (en >= 0) writeReg(0x12, (uint8_t)en | 0x4D);  // DCDC1, LDO2, LDO3, EXTEN on
   } else if (id == 0x4A) {
     // AXP2101 (T-Beam v1.2): ALDO2 = LoRa, ALDO3 = GPS. 3.3 V = (3300 - 500) / 100.
     s_name = "AXP2101";
+    s_chip = 2;
     writeReg(0x93, 28);                         // ALDO2 3.3 V
     writeReg(0x94, 28);                         // ALDO3 3.3 V
     int en = readReg(0x90);
     if (en >= 0) writeReg(0x90, (uint8_t)en | 0x06);  // ALDO2 and ALDO3 on
+    int adc = readReg(0x30);
+    if (adc >= 0) writeReg(0x30, (uint8_t)adc | 0x01);  // battery voltage ADC on
   } else {
     Serial.printf("PMU not found (id %d): LoRa and GPS may be unpowered\r\n", id);
     return;
@@ -51,11 +56,32 @@ void begin() {
 
 const char* name() { return s_name; }
 
+// Read at most every 10 s: the I2C bus is shared with the OLED.
+int batteryMv() {
+  static uint32_t lastMs = 0;
+  static int mv = 0;
+  if (!s_chip || (lastMs && millis() - lastMs < 10000)) return mv;
+  lastMs = millis();
+  mv = 0;
+  if (s_chip == 1) {
+    int st = readReg(0x01);  // bit 5: battery connected
+    int hi = readReg(0x78), lo = readReg(0x79);
+    if (st >= 0 && (st & 0x20) && hi >= 0 && lo >= 0) mv = (int)(((hi << 4) | (lo & 0x0F)) * 1.1f);
+  } else {
+    int st = readReg(0x00);  // bit 3: battery present
+    int hi = readReg(0x34), lo = readReg(0x35);
+    if (st >= 0 && (st & 0x08) && hi >= 0 && lo >= 0) mv = ((hi & 0x3F) << 8) | lo;
+  }
+  if (mv < 2000 || mv > 5000) mv = 0;  // no cell, or a bad reading
+  return mv;
+}
+
 }  // namespace pmu
 
 #else
 namespace pmu {
 void begin() {}
 const char* name() { return "none"; }
+int batteryMv() { return 0; }
 }  // namespace pmu
 #endif
