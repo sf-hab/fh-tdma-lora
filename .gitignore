@@ -3,3 +3,4 @@
 *.zip
 logs/
 boards.txt
+test/host/sim/build_scale/
