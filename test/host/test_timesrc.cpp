@@ -28,6 +28,8 @@ bool scouting() { return scoutLeftMs > 0; }
 namespace net {
 Role role() { return g_role; }
 int memberCount() { return g_members; }
+static uint8_t g_chunks = 0;  // our net's size in map chunks (0 = not known)
+uint8_t sizeChunks() { return g_chunks; }
 uint32_t permId() { return 0x50000000; }
 void restart() { restarts++; }
 static int leaves = 0;
@@ -50,12 +52,14 @@ static void run(int64_t us) {  // advance time, calling loop every 10 ms
     timesrc::loop();
   }
 }
-static void scoutBeacon(uint8_t kind, uint32_t id, int64_t remote) {
+// chunks: the other net's size in map chunks; -1 = an older node's 21-byte beacon.
+static void scoutBeacon(uint8_t kind, uint32_t id, int64_t remote, int chunks = 0) {
   uint8_t p[timesrc::PAYLOAD_LEN] = {0};
   putI64(p, remote);
   p[8] = kind;
   p[9] = (uint8_t)id; p[10] = (uint8_t)(id >> 8); p[11] = (uint8_t)(id >> 16); p[12] = (uint8_t)(id >> 24);
-  timesrc::onScoutBeacon(9, p, sizeof(p), g_localUs);
+  p[21] = chunks > 0 ? (uint8_t)chunks : 0;
+  timesrc::onScoutBeacon(9, p, chunks < 0 ? timesrc::PAYLOAD_LEN_OLD : sizeof(p), g_localUs);
 }
 static uint32_t pid(const uint8_t* p) { return p[9] | p[10] << 8 | p[11] << 16 | (uint32_t)p[12] << 24; }
 // A beacon from source (kind, id) whose clock reads `remote` at our local time now.
@@ -444,6 +448,22 @@ int main() {
     scoutBeacon(0, 0x00800000, timebase::nowUs());  // same time, better ID
     CHECK(net::leaves == l0 + 1, "didn't leave for a better source on the same time");
     CHECK(timebase::source() == timebase::Src::Beacon, "leaving the net dropped the time");
+  }
+
+  printf("21b. same time, nets of different size: the bigger net wins, whatever the ID or time kind\n");
+  {
+    int l0 = net::leaves;
+    net::g_chunks = 25;  // a net of about 100
+    scoutBeacon(0, 0x00000100, timebase::nowUs(), 1);   // a lone GPS board with a much lower ID
+    CHECK(net::leaves == l0, "a member of a big net left for a lone board");
+    scoutBeacon(1, 0x00000100, timebase::nowUs(), 30);  // a bigger free-running net: it wins
+    CHECK(net::leaves == l0 + 1, "didn't leave for a bigger net on the same time");
+    net::g_chunks = 1;
+    scoutBeacon(0, 0x7F000000, timebase::nowUs(), 25);  // small net hears a big one with a worse ID
+    CHECK(net::leaves == l0 + 2, "small net didn't leave for the big one");
+    scoutBeacon(0, 0x00000100, timebase::nowUs(), -1);  // an older node: size unknown, the ID decides
+    CHECK(net::leaves == l0 + 3, "older node's beacon not taken by ID");
+    net::g_chunks = 0;
   }
 
   printf("22. a big GPS net costs little: its source never scouts, a quiet GPS member at most every 10 min\n");

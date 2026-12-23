@@ -1672,6 +1672,12 @@ bool beaconAnnouncesId(const uint8_t* pkt, size_t len) {
 }
 
 Role role() { return s_role; }
+uint8_t sizeChunks() {
+  if (s_role == Role::Manager) return managerChunks();
+  if (s_role == Role::Member) return s_ourChunks ? s_ourChunks : 1;
+  return 0;
+}
+
 int memberCount() {
   int n = 0;
   for (auto& e : s_dir)
