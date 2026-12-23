@@ -16,15 +16,23 @@
 //   [25] batt  uint16 mV (0 = unknown; T-Beam PMU only)
 //   [27] temp  int16 0.1 C, ESP32-S3 die (INT16_MIN = unknown)
 //   [29] call  8 bytes ASCII, zero padded
+// After it (app.cpp): [37] TX power (apc), then GPS timing (0.35.0 on, older
+// nodes read 37 bytes and skip the rest):
+//   [38] gflags uint8 (bit0 PPS seen in the last 2 s, bit1 offset below is known)
+//   [39] off   int16 ms, net time minus this node's GPS time (whole seconds = they disagree)
 namespace pos {
 
 static const size_t PAYLOAD_LEN = 37;
+static const size_t TIMING_LEN = 3;   // bytes 38-40
+static const size_t TIMING_AT = PAYLOAD_LEN + 1;
 
 void loop();  // main loop: watches the GPS and gets the next report ready
 
 // Radio task: copies a ready report payload into buf (returns 0 if none is due).
 // markSent() after it went out.
 size_t takeReady(uint8_t* buf, size_t max);
+// Radio task: the GPS timing bytes (TIMING_LEN) for the report going out.
+void putTiming(uint8_t* p);
 
 void onPacket(uint8_t src, const uint8_t* p, size_t plen, float rssi, float snr);
 
