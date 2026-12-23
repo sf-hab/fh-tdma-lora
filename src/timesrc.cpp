@@ -566,6 +566,8 @@ bool handoverDue() {
 // Report each other time source a scout hears once, with how far its time is
 // from ours, so a split net shows why it doesn't merge.
 static void scoutReport(uint32_t id, uint8_t kind, int64_t d) {
+  // A scout also hears its own net's source on the acquisition channel.
+  bool own = (s_st == St::Follow && id == s_id) || (s_st == St::Gps && id == netGpsSource()) || net::onOurNet(id);
   for (auto& x : s_scoutHeard) {
     if (x == id) return;
     if (!x) {
@@ -574,7 +576,7 @@ static void scoutReport(uint32_t id, uint8_t kind, int64_t d) {
       terminal::printAsync("* Scout heard time source ID %08lX (%s), %c%lld.%03lld s from this net's time%s",
                            (unsigned long)id, kindName(kind), d < 0 ? '-' : '+', (long long)(a / 1000000),
                            (long long)(a / 1000 % 1000),
-                           a <= STEP_US ? " (same time: the nets should meet)" : "");
+                           own ? " (this net's own source)" : a <= STEP_US ? " (same time: the nets should meet)" : "");
       return;
     }
   }
@@ -588,6 +590,11 @@ void onScoutBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLoc
   int64_t d = remote - timebase::toNetwork(rxLocal);
   if (id != myId()) scoutReport(id, kind, d);
   if (id == myId()) return;
+  // A source on our own net: a board that has just joined goes on sending
+  // time beacons for a while, and before its in-net beacons are heard it
+  // looked like another net's (0.35.0 bench: W6MRR-14 left the net for
+  // W6MRR-3 that had joined it 37 s earlier).
+  if (net::onOurNet(id)) return;
   if (d <= STEP_US && d >= -STEP_US) {
     // Same time, so the slot schedules line up, but another net's source: its
     // hop set differs from ours and both managers beacon in the same slot, so
