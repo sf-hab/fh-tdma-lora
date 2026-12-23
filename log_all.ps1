@@ -52,6 +52,10 @@ Write-Host ("Logging " + ($boards.Port -join ", ") + " to $dir  (Ctrl+C stops)")
 function Write-Line($b, [string]$text) {
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss.fff"
     if ($text -match "net \S+, (\S+) \(ID") { $b.Call = $Matches[1] }   # boot banner names the board
+    if ($text -match "Back to command mode") {
+        $text += "   [was in text mode; log_all left it with Ctrl-C before asking]"
+        Write-Host ("{0} {1,-9} {2}" -f $ts.Substring(11), $b.Call, $text) -ForegroundColor Yellow
+    }
     Add-Content -Path $b.File -Value "$ts  $text"
     Add-Content -Path $allLog -Value ("$ts  {0,-6} {1,-9} {2}" -f $b.Port, $b.Call, $text)
     if ($text -match "^\s*[*!]") { Write-Host ("{0} {1,-9} {2}" -f $ts.Substring(11), $b.Call, $text) }
@@ -59,7 +63,10 @@ function Write-Line($b, [string]$text) {
 
 function Send-All([string]$cmd) {
     foreach ($b in $boards) {
-        try { $b.Sp.Write("$cmd`r") } catch {}
+        # Ctrl-C first: it leaves text mode and clears any half-typed line, and never
+        # transmits. Without it, a board left in text mode (by the phone page, say)
+        # would send the command to the whole net as a text message.
+        try { $b.Sp.Write([string][char]3 + "$cmd`r") } catch {}
         Write-Line $b "<<< $cmd"
     }
 }
@@ -77,7 +84,9 @@ try {
             if (-not $chunk) { continue }
             $b.Buf += $chunk
             while (($i = $b.Buf.IndexOf("`n")) -ge 0) {
-                $line = $b.Buf.Substring(0, $i).TrimEnd("`r")
+                # no carriage returns or other control characters: a stray CR hides the
+                # timestamp and board name when the log is shown in a terminal
+                $line = ($b.Buf.Substring(0, $i) -replace "[\x00-\x08\x0A-\x1F\x7F]", "").TrimEnd()
                 $b.Buf = $b.Buf.Substring($i + 1)
                 if ($line -match "Net role:.*call (\S+)") { $b.Call = $Matches[1] }
                 Write-Line $b $line
