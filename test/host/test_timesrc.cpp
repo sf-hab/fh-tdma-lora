@@ -69,6 +69,10 @@ static void beacon(uint8_t kind, uint32_t id, int64_t remote, int64_t delta = 0)
 }
 static void pps(int64_t utc) { timebase::syncFromPps(utc, g_localUs); }
 
+// gps.cpp is not built here: count the recount requests.
+static int g_recounts = 0;
+namespace gps { void recountPps() { g_recounts++; } }
+
 int main() {
   srand(5);
   g_settings.timeMode = TimeMode::Auto;
@@ -393,7 +397,7 @@ int main() {
   }
   g_settings.powerSave = false;
 
-  printf("19. another GPS 1 s apart (a pairing slip on one board): no seconds taken off, the lower ID wins\n");
+  printf("19. another GPS 1 s apart (a pairing slip on one board): recounts its own seconds, then the lower ID wins\n");
   timebase::reset();
   timesrc::begin();
   {
@@ -401,11 +405,12 @@ int main() {
     run(7000000);
     for (int i = 0; i < 25; i++) { run(1000000); pps(g_localUs + U); }
     CHECK(timebase::source() == timebase::Src::Pps, "not on own GPS");
-    int f0 = timebase::gpsSecondsFix(), r0 = restarts;
+    int f0 = timebase::gpsSecondsFix(), r0 = restarts, c0 = g_recounts;
     const int64_t OURS = timebase::nowUs() - g_localUs;  // our time minus local (any seconds fix from before)
     // A worse source 1 s off: it comes to us.
     for (int i = 0; i < 10; i++) { run(1000000); pps(g_localUs + U); beacon(0, 0x70000000, g_localUs + OURS - 1000000); }
     CHECK(timebase::source() == timebase::Src::Pps && restarts == r0, "followed a worse GPS 1 s off");
+    CHECK(g_recounts == c0 + 1, "didn't count its own PPS seconds again first (%d)", g_recounts - c0);
     // A better one 1 s off: follow its beacons, keep this GPS's seconds as they are.
     for (int i = 0; i < 30; i++) { run(1000000); pps(g_localUs + U); beacon(0, 0x01000000, g_localUs + OURS - 1000000); }
     CHECK(timebase::gpsSecondsFix() == f0, "took 1 s off for another GPS (fix %d)", timebase::gpsSecondsFix());

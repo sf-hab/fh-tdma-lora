@@ -108,7 +108,14 @@ sentence read after the next pulse. Each board now counts PPS pulses and, once a
 pulses has given it the second, takes the second from the count, so a late sentence
 changes nothing; a new second within a run is taken only after 30 readings in a row agree
 (`gps` counts the ones ignored, `Net:` line). A pulse sooner than 0.8 s after the last is
-treated as noise. If two GPS nets still end up 1 s apart, the better source (lower ID)
+treated as noise. At 9600 baud a GPS's sentences for one second can take most of that
+second, and if RMC comes late in them it is read after the next pulse every time, so the
+count would start 1 s behind and stay so. Each board therefore pairs a sentence with the
+pulse before its burst started (the line idle for 30 ms or more), not the newest pulse;
+`gps` shows how long after its pulse RMC was read (`NMEA:` line). A board whose GPS is
+exactly 1 s from its net's GPS time counts its seconds again (`* ... counting this GPS's
+seconds again`), at most every 2 to 3 minutes. If two GPS nets are still 1 s apart after
+that, the better source (lower ID)
 wins: the other side follows its beacons instead of its own GPS and takes no seconds off
 (`* ...'s GPS time is -1 s from ours: following its time`). A board on its own GPS whose
 time jumps anyway starts over on the new time (`* Time step (this node's GPS time
