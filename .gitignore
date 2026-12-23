@@ -1,0 +1,5 @@
+.pio/
+.vscode/
+*.zip
+logs/
+boards.txt

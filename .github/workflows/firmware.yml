@@ -1,0 +1,32 @@
+# Builds the firmware for every board in platformio.ini (a compile check).
+# The Windows setup utility with this firmware inside is built and released by
+# https://github.com/sf-hab/fhtdma-install
+name: Firmware
+
+on:
+  push:
+    paths: ["src/**", "include/**", "platformio.ini", ".github/workflows/firmware.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - name: Build every board
+        run: |
+          for e in $(sed -n 's/^\[env:\(.*\)\]$/\1/p' platformio.ini); do
+            echo "=== $e"; pio run -e "$e"
+          done
