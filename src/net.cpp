@@ -906,8 +906,17 @@ static void memberOnFrame() {
   }
   portEXIT_CRITICAL(&s_mux);
 
+  // The frame that just ended: its beacon slot (position 0). An adaptive hop set
+  // leaves the slots of skipped channels silent when they have no substitute
+  // (always for two epochs after the set changes, about 30 s): the manager
+  // couldn't send that beacon, so it isn't a missed one. With 31 channels
+  // skipped that was 1 frame in 4, and 3 in a row made deputy 1 take over
+  // from a working manager.
+  static int64_t frameStart = -1;
+  bool couldSend = frameStart < 0 || fixedFreqMode() || hopseq::txAllowed(frameStart);
+  frameStart = s_lastFrame;
   if (s_beaconThisFrame || radio::scouting()) s_missedBeacons = 0;  // scouting: away, the manager isn't gone
-  else s_missedBeacons++;
+  else if (couldSend) s_missedBeacons++;
   s_beaconThisFrame = false;
   memberExpireDirectory();
 

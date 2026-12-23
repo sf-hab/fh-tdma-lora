@@ -566,6 +566,8 @@ bool handoverDue() {
 // Report each other time source a scout hears once, with how far its time is
 // from ours, so a split net shows why it doesn't merge.
 static void scoutReport(uint32_t id, uint8_t kind, int64_t d) {
+  // A scout also hears its own net's source on the acquisition channel.
+  bool own = (s_st == St::Follow && id == s_id) || (s_st == St::Gps && id == netGpsSource());
   for (auto& x : s_scoutHeard) {
     if (x == id) return;
     if (!x) {
@@ -574,7 +576,7 @@ static void scoutReport(uint32_t id, uint8_t kind, int64_t d) {
       terminal::printAsync("* Scout heard time source ID %08lX (%s), %c%lld.%03lld s from this net's time%s",
                            (unsigned long)id, kindName(kind), d < 0 ? '-' : '+', (long long)(a / 1000000),
                            (long long)(a / 1000 % 1000),
-                           a <= STEP_US ? " (same time: the nets should meet)" : "");
+                           own ? " (this net's own source)" : a <= STEP_US ? " (same time: the nets should meet)" : "");
       return;
     }
   }
