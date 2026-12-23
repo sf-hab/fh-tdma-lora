@@ -29,6 +29,8 @@ namespace net {
 Role role() { return g_role; }
 int memberCount() { return g_members; }
 uint32_t permId() { return 0x50000000; }
+static uint32_t g_ourNetId = 0;  // a node listed in our directory
+bool onOurNet(uint32_t id) { return id && id == g_ourNetId; }
 void restart() { restarts++; }
 static int leaves = 0;
 bool leaveForOtherNet() { leaves++; return true; }
@@ -443,6 +445,10 @@ int main() {
     CHECK(net::leaves == l0, "left a GPS net for a free-running one");
     scoutBeacon(0, 0x00800000, timebase::nowUs());  // same time, better ID
     CHECK(net::leaves == l0 + 1, "didn't leave for a better source on the same time");
+    net::g_ourNetId = 0x00400000;  // a better source, but listed in our own directory
+    scoutBeacon(0, 0x00400000, timebase::nowUs());
+    CHECK(net::leaves == l0 + 1, "left for a board already on our net");
+    net::g_ourNetId = 0;
     CHECK(timebase::source() == timebase::Src::Beacon, "leaving the net dropped the time");
   }
 

@@ -1567,6 +1567,15 @@ int position(int64_t s) {
 
 uint32_t permId() { return s_permId; }
 
+bool onOurNet(uint32_t id) {
+  if (!id) return false;
+  if (s_role != Role::Manager && s_role != Role::Member) return false;
+  if (s_role == Role::Member && id == s_mgrId) return true;
+  for (auto& e : s_dir)
+    if (e.active && e.permId == id) return true;
+  return false;
+}
+
 // Call signs heard from other nodes in static mode (no directory there).
 static char s_heardCall[256][9];
 
