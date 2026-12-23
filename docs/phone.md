@@ -35,10 +35,19 @@ Windows keeps the CP210x for its own driver, which Web Serial uses.
 The node can also offer its terminal over Bluetooth LE, so the phone needs no cable
 and the board can sit in a box or on a mast.
 
-1. Once, over USB (this page, PuTTY or `send_all.bat`): `set ble on`, then `reboot`.
-   On this page: Commands > **Bluetooth** does both. The setting is saved.
-2. On the phone, turn Bluetooth on. Tap **Connect**, then **Bluetooth**, and pick
-   **FH-<mycall>** (for example FH-W6MRR-9) in Chrome's list. No pairing, no PIN.
+Bluetooth is off on a new board. Turn it on once, over the USB cable:
+
+1. Plug the board into the phone, tap **Connect**, then **USB cable**.
+2. Tap **Tools** at the bottom, then **Bluetooth**, then **Turn on and reboot**. (In
+   technician mode it is Commands > Diagnostics > **Bluetooth**.) The board restarts
+   with Bluetooth on, and stays that way: the setting is saved.
+3. Unplug the cable. On the phone, turn Bluetooth on. Tap **Connect**, then
+   **Bluetooth**, and pick **FH-<mycall>** (for example FH-W6MRR-9) in Chrome's list.
+   No pairing, no PIN.
+
+From a PC terminal (PuTTY or `send_all.bat`) step 2 is `set ble on`, then `reboot`.
+The Connect menu has the same steps under **Bluetooth: how to turn it on**. The same
+**Bluetooth** button turns it off again.
 
 Everything works as over USB: the same output goes to USB and Bluetooth, and you can
 type on either. One phone at a time; the node advertises again when it disconnects.
@@ -95,9 +104,9 @@ Untick **Refresh every 30 s** on the Net tab to stop it.
 | Tab | What it does |
 |---|---|
 | Net | Net health: a summary with what to check, and tiles for the net, sync quality, time source, nodes online, packet delivery, radio errors, this node's GPS and its board (chip temperature, battery). Below, every node the page has heard of: green dot online, amber quiet for a while, red ring offline, with link quality, delivery %, RSSI, battery and temperature where known. Tap a node for its detail screen. **Forget offline** clears nodes that are gone for good. |
-| Texts | Texts heard on the net and your own, with the delivery result (`heard by`, `delivered to`, `not acknowledged`). Pick a call in the **All** list, or **Text** on a node's detail screen, to send an `@CALL` direct text. Up to 200 characters. |
+| Texts | While this tab is open the node is in text mode; every other tab puts it back in command mode, so you never type `text` or `exit`. Texts heard on the net and your own, with the delivery result (`heard by`, `delivered to`, `not acknowledged`). Pick a call in the **All** list, or **Text** on a node's detail screen, to send an `@CALL` direct text. Up to 200 characters. |
 | Map | OpenStreetMap with a pin per node from position reports (`[POS]` lines, `pos`, and this node's `gps` fix), tracks as they move, grey after 10 min unheard. Tap a pin for altitude, speed, age and distance from the phone, and **Text** it. **My phone** adds the phone's own position (allow location), **Ask pos** runs `pos`, **Every 60 s** keeps asking. Map tiles need internet on the phone. |
-| Tools / Commands | Operator mode (**Tools**): Refresh net, Positions, Rejoin net, GPS, Save log, Screen on. Technician mode (**Commands**, the switch at the top): every command in five groups, Network, Radio, Messaging, GPS and tracking, Diagnostics, each with buttons for the read commands and setting buttons that put `set ...` in the command box to finish; a box for any command and the reply under it. The switch is remembered on the phone. |
+| Tools / Commands | Operator mode (**Tools**): Refresh net, Positions, Bluetooth on/off, GPS, Save log, Screen on. Technician mode (**Commands**, the switch at the top): every command in five groups, Network, Radio, Messaging, GPS and tracking, Diagnostics, each with buttons for the read commands and setting buttons that put `set ...` in the command box to finish; a box for any command and the reply under it. The switch is remembered on the phone. |
 | Log | Everything the node printed, with phone times. **Save** writes a .txt file to Downloads, **Copy** puts it on the clipboard, **Screen on** keeps the phone awake during a test. |
 
 ### Node detail
@@ -133,9 +142,22 @@ ESP32-S3), a few degrees above the air. Battery voltage is read on the T-Beam
 which carries the GPS. On older firmware those fields say not reported; everything else
 works on 0.33.3.
 
-You don't have to enter text mode to send: the page enters text mode, sends the text
-and leaves again. Command buttons leave text mode first, since in text mode every line
-is sent as a text. Received texts show in either mode.
+The bottom tabs set the node's mode: **Texts** is text mode (labelled under the tab),
+every other tab is command mode. The auto refresh on the Texts tab steps out to command
+mode for its commands and back; those switches are hidden in the log view like the
+refresh itself. Received texts show in either mode.
+
+### Not on a net: Rejoin and Scout
+
+When the node isn't on a net (searching, joining, not synced), or hears no other node
+(a net of its own), a strip under the coloured band says so, with **Rejoin** and, when
+the node is synced and hopping, **Scout**. It goes away once the node is on a net with
+others again.
+
+- **Rejoin** (`rejoin`): drop this node's time and net, listen up to about 2 minutes,
+  join the net it hears. For a board stuck on a net of its own.
+- **Scout** (`scout`): listen on the acquisition channel for 17 s and list other nets'
+  time sources; a better one is joined on its own.
 
 ## Opening the page
 
