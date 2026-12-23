@@ -118,10 +118,15 @@ void onText(const char* from, uint16_t seq, float rssi, const char* text) {
   emit(b);
 }
 
-void onPos(const char* call, double lat, double lon, double altM, float rssi, float snr) {
+void onPos(const char* call, double lat, double lon, double altM, float rssi, float snr, uint8_t sats, float hdop,
+           uint8_t flags, uint32_t fixTime, int pps, bool offKnown, int16_t offMs) {
   if (!enabled()) return;
   char b[bridgeframe::MAX_LINE];
-  snprintf(b, sizeof(b), "FHB,POS,%s,%.6f,%.6f,%.0f,%.0f,%.1f", call, lat, lon, altM, rssi, snr);
+  char ppsS[4] = "", offS[8] = "";
+  if (pps >= 0) snprintf(ppsS, sizeof(ppsS), "%d", pps);
+  if (offKnown) snprintf(offS, sizeof(offS), "%d", offMs);
+  snprintf(b, sizeof(b), "FHB,POS,%s,%.6f,%.6f,%.0f,%.0f,%.1f,%u,%.1f,%u,%lu,%s,%s", call, lat, lon, altM, rssi, snr,
+           sats, hdop, flags, (unsigned long)fixTime, ppsS, offS);
   emit(b);
 }
 

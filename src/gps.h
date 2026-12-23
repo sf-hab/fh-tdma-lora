@@ -18,6 +18,9 @@ struct Summary {
   bool ppsRecent;   // PPS edge in the last 2 s
 };
 Summary summary();
+// Net time minus this GPS's time at the last PPS pairing, in ms (whole seconds
+// mean the two disagree on the second). False when not synced or no pairing in 5 s.
+bool netOffsetMs(int32_t& ms);
 
 // Latest position fix (main loop only; TinyGPS++ isn't thread safe).
 struct Fix {
