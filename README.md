@@ -28,7 +28,8 @@ Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 
 | Page | What's there |
 |------|--------------|
-| [Windows setup utility](docs/setup-utility.md) | `FH-TDMA-Setup.exe`: flash a board and set its net, call sign, band and GPS pins in one window |
+| [Setup utility](docs/setup-utility.md) | Windows and Linux: flash a board and set its net, call sign, band and GPS pins in one window |
+| [Linux and Raspberry Pi](docs/linux.md) | The `dialout` group, `send_all.sh`, `log_all.sh`, `boards.sh`, `upload_all.sh`, with the Pi bridge |
 | [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 audio and PTT (with the V2 pin-card labels), E22 module, slot pulse |
 | [Using the net](docs/using-the-net.md) | Voice, position reports, texts, busy channels and blocks, fixed-frequency nets, adaptive power, spreading factor and bandwidth, power save |
 | [Other boards](docs/boards.md) | LilyGO T-Beam, Seeed XIAO ESP32-S3, Ebyte E22-400M22S |
@@ -41,8 +42,10 @@ Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 
 ## Quick start
 
-1. **Flash** every board: on Windows the [setup utility](docs/setup-utility.md) flashes and
-   sets up one board at a time and does steps 2 and 3 as well. Or `.\upload_all.bat` flashes
+1. **Flash** every board: the [setup utility](docs/setup-utility.md) (Windows or Linux)
+   flashes and sets up one board at a time and does steps 2 and 3 as well. On Linux, first
+   `sudo usermod -aG dialout $USER` and log in again ([Linux](docs/linux.md)). Or
+   `.\upload_all.bat` (Linux: `./upload_all.sh`) flashes
    them all at once (it picks each board's build; `boards.txt` for board types it can't tell
    apart; see Build and flash).
 2. **Per node**, one board at a time (PuTTY or `pio device monitor`):
@@ -50,7 +53,7 @@ Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
    manager refuses the second, and a bridge can't tell them apart). On the amateur bands
    nothing transmits without it.
 3. **Same on every node**, easiest with `send_all.bat` or a settings file
-   (`send_all.bat -File net.txt`):
+   (`send_all.bat -File net.txt`; on Linux `./send_all.sh -f net.txt`):
    - `set call <NETCALL>`: the net call seeds the hop sequence.
    - `set band 915|33cm|70cm`, then `reboot`.
    - Time: keep the default `set time auto`. Nodes with a GPS fix use it, the rest follow
@@ -220,12 +223,16 @@ a Command Prompt in this folder, e.g. `.\send_all.bat set netmode managed` or
 each one's terminal and prints each reply. `-Ports COM3,COM5` picks the ports yourself.
 Close PuTTY first (an open port shows as busy). Settings save on each board as usual;
 per-board settings such as `set mycall` still need one board at a time.
+On Linux: `./send_all.sh <command>` (`-p /dev/ttyUSB0,/dev/ttyUSB2` for the ports, `-f` for
+a file), see [Linux](docs/linux.md).
 
 **Log every board (Windows):** `.\log_all.bat` records every board's terminal, with
 timestamps, to `logs\<date_time>\` (one `COMx.log` per board plus `all.log` with all boards
 in time order) and asks each board for `who` and `status` every 5 minutes
 (`-EveryMin 2` to change it, `0` never). Lines starting with `*` or `!` also show on screen.
 Close PuTTY first. Ctrl+C stops it; send the folder when reporting a bench problem.
+On Linux: `./log_all.sh` (one file per USB socket; keeps logging through power cuts), see
+[Linux](docs/linux.md).
 
 **Commands from a text file:** `.\send_all.bat -File net.txt` sends every line of the file
 to every board, in order (one serial session per board). Blank lines and anything after `#`
