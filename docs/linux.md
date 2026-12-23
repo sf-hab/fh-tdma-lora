@@ -61,7 +61,10 @@ port went and when it came back, then asks that board for `status`. That makes i
 for power-cycle and cold-start tests. A board plugged in later is picked up too. Ctrl+C
 stops it; send the folder when reporting a problem.
 
-None of the scripts resets a board by opening its port, so a running net isn't disturbed.
+None of the scripts resets a board by opening its port, so a running net isn't disturbed. `send_all` and `log_all` (Linux and Windows) send Ctrl-C before every command: it takes a
+board out of text mode without transmitting anything, so a board left in text mode (by the
+phone page, say) never sends the commands to the net as messages. It does put that board
+back in command mode, and the log notes it.
 
 ## With the Pi bridge running
 
