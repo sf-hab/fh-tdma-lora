@@ -62,6 +62,12 @@ Connect to one board at **115200 baud**, any of these ways:
 - **Phone or PC browser:** the [phone page](https://sf-hab.github.io/fhtdma-web/) in
   Chrome on Android, or Chrome or Edge on a PC. Tap **Connect**, then **USB cable** (on a
   PC, **Web Serial port**). See [Phone terminal](phone.md).
+- **Bluetooth, no cable (Android or iPhone):** turn Bluetooth on once over USB (phone page
+  **Tools > Bluetooth > Turn on and reboot**, or type `set ble on`, then `reboot`). It stays
+  on. Then open the phone page in Chrome on Android, or on an iPhone in the free
+  [Bluefy – Web BLE Browser](https://apps.apple.com/app/id1492822055) app (Safari and Chrome
+  on iPhone can't do Bluetooth or USB), tap **Connect**, then **Bluetooth**, and pick
+  **FH-** and the board's call sign. No pairing or PIN.
 - **Windows:** PuTTY, Connection type *Serial*, the board's COM port, speed 115200.
 - **Linux:** `screen /dev/ttyUSB0 115200` (a XIAO is `/dev/ttyACM0`).
 
