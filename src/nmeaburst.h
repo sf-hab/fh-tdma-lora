@@ -24,15 +24,25 @@ struct NmeaBurst {
   uint32_t edgeCount = 0;   // the newest edge then
   int64_t edgeUs = -1;
   uint32_t overruns = 0;    // RMC with no burst start seen in the last 1.5 s
+  uint32_t crossings = 0;   // PPS edges that came while a burst was being read
+  uint32_t lastCount = 0;   // the newest edge at the last read
+  int64_t lenUs = 0;        // length of the last finished burst, as read
+  int64_t maxLenUs = 0;     // longest burst seen
 
   void onRead(int64_t nowUs, uint32_t nbytes, uint32_t count, int64_t lastEdgeUs) {
     if (!nbytes) return;
     bool start = lastReadUs < 0 || (nowUs - lastReadUs) - (int64_t)nbytes * BYTE_US >= IDLE_US;
     if (start) {
+      if (startUs >= 0 && lastReadUs > startUs) {
+        lenUs = lastReadUs - startUs;
+        if (lenUs > maxLenUs) maxLenUs = lenUs;
+      }
       startUs = nowUs;
       edgeCount = count;
       edgeUs = lastEdgeUs;
     }
+    else if (count != lastCount) crossings++;  // the GPS was still sending when the edge came
+    lastCount = count;
     lastReadUs = nowUs;
   }
 

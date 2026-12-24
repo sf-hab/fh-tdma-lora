@@ -138,6 +138,7 @@ static const char* const HELP_MSG =
 static const char* const HELP_GPS =
     "-- GPS and tracking --\r\n"
     "  gps                  GPS time, fix, satellites, PPS\r\n"
+    "  gps trace            when each GPS sentence arrives against the PPS pulses (3 s)\r\n"
     "  pos                  my position and every position report heard (distance, bearing)\r\n"
     "  set posint <s>       position report at least every s seconds (10-3600, 0 = off)\r\n"
     "  set posecho <how>    received reports on the terminal: line | csv | off\r\n"
@@ -971,6 +972,9 @@ static void runCommand(char* line) {
     }
   } else if (!strcasecmp(cmd, "who")) {
     net::printWho(Term);
+  } else if (!strcasecmp(cmd, "gps") && a1 && !strcasecmp(a1, "trace")) {
+    gps::startTrace();
+    Term.print("Tracing GPS sentences for 3 PPS pulses...\r\n");
   } else if (!strcasecmp(cmd, "gps")) {
     gps::printStatus(Term);
   } else if (!strcasecmp(cmd, "text")) {
