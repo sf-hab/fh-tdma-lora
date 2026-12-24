@@ -1006,8 +1006,17 @@ static void memberOnFrame() {
   }
   portEXIT_CRITICAL(&s_mux);
 
+  // The frame that just ended: its beacon slot (position 0). An adaptive hop set
+  // leaves the slots of skipped channels silent when they have no substitute
+  // (always for two epochs after the set changes, about 30 s): the manager
+  // couldn't send that beacon, so it isn't a missed one. With 31 channels
+  // skipped that was 1 frame in 4, and 3 in a row made deputy 1 take over
+  // from a working manager.
+  static int64_t frameStart = -1;
+  bool couldSend = frameStart < 0 || fixedFreqMode() || hopseq::txAllowed(frameStart);
+  frameStart = s_lastFrame;
   if (s_beaconThisFrame || radio::scouting()) s_missedBeacons = 0;  // scouting: away, the manager isn't gone
-  else s_missedBeacons++;
+  else if (couldSend) s_missedBeacons++;
   s_beaconThisFrame = false;
   memberExpireDirectory();
 
@@ -1802,6 +1811,15 @@ int position(int64_t s) {
 }
 
 uint32_t permId() { return s_permId; }
+
+bool onOurNet(uint32_t id) {
+  if (!id) return false;
+  if (s_role != Role::Manager && s_role != Role::Member) return false;
+  if (s_role == Role::Member && id == s_mgrId) return true;
+  for (auto& e : s_dir)
+    if (e.active && e.permId == id) return true;
+  return false;
+}
 
 // Call signs heard from other nodes in static mode (no directory there).
 static char s_heardCall[256][9];

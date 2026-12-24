@@ -51,6 +51,10 @@ static int lossPct = 0;  // random packet loss per receiver
 static int64_t awayUntil[NN];
 static int64_t lastTxSlot[NN];
 static bool idleModel = false;
+// Scenario 16: an adaptive hop set leaves about 1 slot in 4 silent (skipped
+// channels with no substitute, as for 30 s after every hop set change).
+static bool g_silentSlots = false;
+namespace hopseq { bool txAllowed(int64_t s); }
 static int g_cur = 0;  // node whose code runs now (radio::scouting asks)
 // Long-text model (app.cpp/msg.cpp): fragments left to send per node.
 static int fragsLeft[NN], fragsTotal[NN];
@@ -98,6 +102,7 @@ static void runUntil(double sec) {
       if (idleModel && use == 1 && !fragsLeft[i] && apis[i]->role() == MEMBER &&
           s - lastTxSlot[i] < (int64_t)10 * apis[i]->n())
         use = 0;  // idle member: nothing to send until its keepalive is due
+      if (!hopseq::txAllowed(s)) use = 0;  // radio.cpp: a skipped channel's slot stays silent
       if (use != 0 && len[i] > 0) { tx.push_back(i); lastTxSlot[i] = s; }
     }
     // delivery at ~100 ms into the slot
@@ -512,6 +517,30 @@ int main() {
     lossPct = 0;
   }
 
+  printf("== 16. A hop set leaves 1 slot in 4 silent: no deputy takes over from a working manager\n");
+  {
+    // 0.35.0 bench, 14:35: 30 s after the manager changed its hop set (31
+    // channels skipped, no substitutes yet), deputy 1 counted 3 silent beacon
+    // slots as missed beacons and took over.
+    std::vector<int> nodes = {0, 1, 2, 3, 4, 5, 6};
+    freshNet(nodes, 8, 800);
+    for (int i : nodes) alive[i] = true;
+    runUntil(now() + 90);
+    int mgr = checkNet("7 nodes up", nodes, -1);
+    g_silentSlots = true;
+    int changes = 0;
+    for (int k = 0; k < 15 * 60; k++) {
+      runUntil(now() + 1);
+      int m = -1;
+      for (int i : nodes) if (apis[i]->role() == MANAGER) m = i;
+      if (m != mgr) { changes++; if (m >= 0) mgr = m; }
+    }
+    printf("  manager changes in 15 min: %d\n", changes);
+    CHECK(changes == 0, "%d manager changes with silent beacon slots (0.35.0: 1 per run)", changes);
+    g_silentSlots = false;
+    checkNet("after 15 min", nodes, -1);
+  }
+
   printf("granted slots with nothing to send: %u\n", borrowedWrong);
 
   printf("collisions (two senders in one slot): %u\n", collisions);
@@ -530,6 +559,7 @@ namespace apc { int8_t nowDbm() { return 2; } }
 #include "../../../src/hopseq.h"
 #include "../../../src/radio.h"
 namespace hopseq {
+bool txAllowed(int64_t s) { return !g_silentSlots || ((uint64_t)s * 2654435761u >> 8) % 127 >= 31; }
 bool setSkip(const uint8_t*, int64_t, int64_t, bool) { return true; }
 int skipCount(const uint8_t m[16]) { int n = 0; for (int c = 0; c < 127; c++) n += (m[c >> 3] >> (c & 7)) & 1; return n; }
 }

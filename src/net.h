@@ -64,6 +64,8 @@ uint16_t currentN();
 int64_t currentS0();
 int position(int64_t s);  // frame position of slot s, -1 if unknown
 uint32_t permId();
+// A node with this permanent ID is on our net (our manager, or listed in our directory).
+bool onOurNet(uint32_t id);
 // A scout heard a better time source on another net with the same time: the two
 // nets may never meet on the slot schedule (different hop sets, beacons in the
 // same slot). Leave this net and listen, ignoring this net's managers for a while,

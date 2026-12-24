@@ -36,7 +36,10 @@ def ask(port):
         buf, end, next_ask = b"", time.time() + 8, 0
         while time.time() < end:
             if time.time() >= next_ask:          # ask, and again every 2.5 s (board may be booting)
-                s.write(b"\r\nstatus\r\n")
+                # Ctrl-C first: it leaves text mode and clears any half-typed line, and
+                # never transmits. A board left in text mode (by the phone page, say)
+                # would otherwise send "status" to the whole net as a text message.
+                s.write(b"\x03status\r\n")
                 next_ask = time.time() + 2.5
             buf += s.read(4096)
             if b"Firmware:" in buf:
@@ -77,7 +80,8 @@ for p in ports:
     call = grab(r"Net role:.*call (\S+)", t, grab(r"Node ID:.*call (\S+)", t))
     role = grab(r"Net role:\s*([^,]+)", t)
     bridge = "on" if re.search(r"Bridge:\s*on", t) else "off"
-    print(f"{p:14} {call:10} net {net:8} fw {fw:8} {role:10} bridge {bridge}")
+    was_text = "  (was in text mode: left it)" if "Back to command mode" in t else ""
+    print(f"{p:14} {call:10} net {net:8} fw {fw:8} {role:10} bridge {bridge}{was_text}")
     if name: print(f"{'':14} {name}")
 sys.exit(1 if bad else 0)
 PY

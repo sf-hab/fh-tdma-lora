@@ -128,18 +128,19 @@ for port in ports:
         continue
     try:
         s.reset_input_buffer()
-        # An empty line shows the prompt. A board left in text mode would send the
-        # command to the net as a message, so leave text mode first.
-        s.write(b"\r")
-        if "text> " in read_for(s, 400):
-            s.write(b"exit\r")
-            read_for(s, 300)
+        # A board left in text mode (by the phone page, say) would send each command to
+        # the whole net as a text message. Ctrl-C leaves text mode and clears any
+        # half-typed line, and never transmits, so every command goes after one.
+        s.write(b"\x03")
+        if "Back to command mode" in read_for(s, 400):
+            print("  (was in text mode: left it)")
         for cmd in lines:
             if len(lines) > 1:
                 print("  > " + cmd)
-            s.write((cmd + "\r").encode())
-            reply = [re.sub(r"^(text)?> ?", "", l) for l in read_for(s, a.wait_ms).replace("\r", "").split("\n")]
-            reply = [l for l in reply if l.strip() and l.strip() not in (">", cmd)]
+            s.write(b"\x03" + (cmd + "\r").encode())
+            text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", read_for(s, a.wait_ms))
+            reply = [re.sub(r"^(text)?> ?", "", l) for l in text.split("\n")]
+            reply = [l.rstrip() for l in reply if l.strip() and l.strip() not in (">", cmd)]
             print("\n".join("  " + l for l in reply) if reply else "  (no reply)")
         ok.append(port)
     except (serial.SerialException, OSError) as e:
