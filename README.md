@@ -20,7 +20,7 @@ band). Hardware testing so far is on the bench, on Heltec V3.2 boards and one XI
 Wio-SX1262 (up to 9 boards): static and managed slots, time with and without GPS
 (nets that split find each other and join), CW/RTTY station ID, a Pi bridge, and voice
 (Codec2 2400 bit/s is good with good audio hardware and the levels set right; see Getting
-good voice in docs/using-the-net.md). The other boards' builds are compile-checked only.
+good voice in docs/using-the-net.md). A T-Beam Supreme has joined a bench net (PPS not yet checked). The other boards' builds are compile-checked only.
 Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 
 **In this file:** Quick start · Wiring at a glance · How it works · Build and flash · Code layout
