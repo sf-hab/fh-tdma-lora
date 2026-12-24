@@ -98,6 +98,14 @@ int main() {
     NmeaBurst s4;
     for (int64_t r2 = 0; r2 < 3000000; r2 += 20000) s4.onRead(r2, 19, 1 + (uint32_t)(r2 / 1000000), (r2 / 1000000) * 1000000);
     CHECK(!s4.edgeFor(3000000, bc, be), "no pause at all, still gave an edge");
+    CHECK(s4.crossings >= 2, "back-to-back bytes over PPS edges: %u crossings counted", (unsigned)s4.crossings);
+    // A burst of 700 ms after each edge, idle before the next: no crossings,
+    // burst length measured.
+    NmeaBurst s5;
+    for (int sec = 1; sec <= 4; sec++)
+      for (int64_t r2 = 50000; r2 <= 750000; r2 += 50000) s5.onRead(sec * 1000000LL + r2, 48, (uint32_t)sec, sec * 1000000LL);
+    CHECK(s5.crossings == 0, "bursts clear of the edges: %u crossings", (unsigned)s5.crossings);
+    CHECK(s5.lenUs == 700000 && s5.maxLenUs == 700000, "burst length %lld us", (long long)s5.lenUs);
   }
 
   printf("%s\n", fails ? "FAILED" : "ALL PASSED");

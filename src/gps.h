@@ -6,6 +6,8 @@ namespace gps {
 void begin();
 void loop();
 void printStatus(Print& out);
+// `gps trace`: print when each NMEA sentence arrives against the PPS edges, for 3 s.
+void startTrace();
 
 bool hasFix();
 

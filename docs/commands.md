@@ -67,6 +67,7 @@ audio mic left|right I2S channel for the mic (L/R to GND = left)
 
 -- GPS and tracking --
 gps                  GPS time, fix, satellites, PPS
+gps trace            when each GPS sentence arrives against the PPS pulses, for 3 s
 pos                  my position and every position report heard
 set posint <s>       position report at least every s seconds, 10-3600, 0 = off [120]
 set posecho <how>    received reports print as line | csv | off [line]
