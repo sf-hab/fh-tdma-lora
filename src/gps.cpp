@@ -150,8 +150,10 @@ void loop() {
   traceLoop();
   // The burst a batch of bytes belongs to is noted before parsing it, so a
   // sentence completed by this batch is paired with that burst's edge.
+  // Called on every pass, bytes or not, so a stall of the main loop shows.
   int avail = s_uart.available();
-  if (avail > 0) {
+  if (avail < 0) avail = 0;
+  {
     noInterrupts();
     uint32_t c = s_ppsCount;
     int64_t e = s_ppsLocalUs;
@@ -170,6 +172,13 @@ void loop() {
   // u-blox sends the NMEA time for second S shortly after the PPS edge at S.
   // Pair each new PPS edge with the next RMC sentence: only RMC carries the
   // date, so a GGA time just after midnight can't pair with yesterday's date.
+  if (s_gps.time.isUpdated() && s_gps.date.isUpdated() && s_gps.time.isValid() && s_gps.date.isValid() &&
+      s_burst.unsure()) {
+    // Read after a main-loop stall: which edge it belongs to is unknown
+    // (nmeaburst.h). Use up the flags so it isn't paired later either.
+    (void)s_gps.time.value();
+    (void)s_gps.date.value();
+  }
   if (s_gps.time.isUpdated() && s_gps.date.isUpdated() && s_gps.time.isValid() && s_gps.date.isValid()) {
     noInterrupts();
     uint32_t count = s_ppsCount;
@@ -300,6 +309,8 @@ void printStatus(Print& out) {
                (long)s_rmcDelayMs, (unsigned long)s_burst.overruns, (unsigned long)s_recounts);
     out.printf("      PPS edge while the GPS was still sending %lu times; last burst %ld ms, longest %ld ms (gps trace shows one)\r\n",
                (unsigned long)s_burst.crossings, (long)(s_burst.lenUs / 1000), (long)(s_burst.maxLenUs / 1000));
+    out.printf("      main loop stalls with GPS data waiting %lu (longest %ld ms); times not used after a stall %lu\r\n",
+               (unsigned long)s_burst.stalls, (long)(s_burst.maxStallUs / 1000), (unsigned long)s_burst.skipped);
   }
 }
 
