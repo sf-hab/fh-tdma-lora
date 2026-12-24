@@ -3,7 +3,8 @@
 // modelled closely enough to see how forming, holding and recovering a net
 // changes with its size. Build and run with run_scale.sh.
 //
-//   ./sim_scale <nodes> <seed> [scenario]   scenario: all (default), cold, coldsame, mgr, leave, mgraway, churn
+//   ./sim_scale <nodes> <seed> [scenario]   scenario: all (default), cold, coldsame, mgr, leave, mgraway, churn, startup
+//   startup: SIM_CASE=cold|cold1s|partial|preflate SIM_PREF=<preferred boards> SIM_MEET=0|1|2 (see startupStudy)
 //
 // Modelled:
 //  - one transmitter per slot is heard by every other node in range (same group),
@@ -68,6 +69,14 @@ static int64_t linkNextUs[MAXN];
 static int linkParts[MAXN];
 static int64_t loneSinceUs[MAXN];
 static int g_cur = 0;
+// Startup study (scenario "startup"): time class per node. Boards on another
+// class (say 1 s off) are on other hop channels in every slot: they hear each
+// other only in scouts (timesrc) and, with the wide meeting window, there.
+static int tclass[MAXN];
+static int g_meet = 0;          // 0 none, 1 meeting slot (same time only), 2 wide meeting window (heals 1 s)
+static int g_moves = 0;         // boards that left their net for a better one (scout or meeting)
+static bool g_scoutHeal = false;  // scouts act on what they hear (startup study)
+static void heal(int i, bool otherClassOnly, bool anyClass);
 static bool noSync = false;  // SIM_NOSYNC=1: no time sync slots (to see what they cost)
 static char names[MAXN][9];
 
@@ -160,7 +169,7 @@ static void step(int64_t s) {
       for (int k = 0; k < ntx; k++) {
         int t = tx[k];
         if (t == r) txing = true;
-        else if (group[t] == group[r]) { heard = t; c++; }
+        else if (group[t] == group[r] && tclass[t] == tclass[r]) { heard = t; c++; }
       }
       if (txing || !c) continue;
       if (c > 1) { cnt.collisions++; continue; }
@@ -187,7 +196,12 @@ static void perSecond() {
       loneSinceUs[i] = 0;
     }
     if (!alive[i] || now < awayUntil[i]) continue;
-    if (awayUntil[i]) { awayUntil[i] = 0; lastTxSlot[i] = -1000000; }  // keepalive at once after a scout
+    if (awayUntil[i]) {  // back from a scout: keepalive at once; timesrc leaves for a better net it heard
+      awayUntil[i] = 0;
+      lastTxSlot[i] = -1000000;
+      g_cur = i;
+      if (g_scoutHeal) heal(i, false, true);
+    }
     g_cur = i;
     int r = g_apis[i]->role();
     int others = g_apis[i]->members();
@@ -205,11 +219,90 @@ static void perSecond() {
   }
 }
 
+
+// Size of the net manager m runs (itself and the members following it).
+static int netSize(int m) {
+  if (m < 0 || !alive[m] || g_apis[m]->role() != MANAGER) return 0;
+  uint32_t id = g_apis[m]->id();
+  int n = 1;
+  for (int j = 0; j < NN; j++)
+    if (j != m && alive[j] && group[j] == group[m] && tclass[j] == tclass[m] && g_apis[j]->role() == MEMBER &&
+        g_xapis[j]->mgrId() == id)
+      n++;
+  return n;
+}
+static int managerOf(int i) {
+  if (g_apis[i]->role() == MANAGER) return i;
+  if (g_apis[i]->role() != MEMBER) return -1;
+  uint32_t id = g_xapis[i]->mgrId();
+  for (int j = 0; j < NN; j++)
+    if (alive[j] && group[j] == group[i] && tclass[j] == tclass[i] && g_apis[j]->role() == MANAGER && g_apis[j]->id() == id) return j;
+  return -1;
+}
+// PR 10's rule between nets: bigger (in 4-node map chunks), then lower ID.
+static bool betterNet(int a, int b) {
+  if (b < 0) return a >= 0;
+  int ca = (netSize(a) + 3) / 4, cb = (netSize(b) + 3) / 4;
+  if (ca != cb) return ca > cb;
+  return g_apis[a]->id() < g_apis[b]->id();
+}
+static void moveTo(int i, int m) {
+  g_cur = i;
+  if (!g_apis[i]->leave()) return;
+  tclass[i] = tclass[m];
+  g_moves++;
+  if (logEvents) printf("%9.2fs %-5s * moves to %s's net (time class %d)\n", g_simTimeUs / 1e6, names[i], names[m], tclass[m]);
+}
+// Node i heard manager candidates (scout or meeting): leave for the best if it beats its own net.
+static void heal(int i, bool otherClassOnly, bool anyClass) {
+  int mine = managerOf(i);
+  int best = -1;
+  for (int m = 0; m < NN; m++) {
+    if (m == i || m == mine || !alive[m] || group[m] != group[i] || g_apis[m]->role() != MANAGER) continue;
+    if (g_simTimeUs < awayUntil[m]) continue;
+    bool other = tclass[m] != tclass[i];
+    if (otherClassOnly && !other) continue;
+    if (!anyClass && other) continue;
+    if ((int)(rnd() % 100) < loss[m][i]) continue;
+    if (best < 0 || betterNet(m, best)) best = m;
+  }
+  if (best >= 0 && (mine < 0 ? g_apis[i]->role() == MANAGER : betterNet(best, mine))) moveTo(i, best);
+}
+// Meeting slot every 10 s (or the wide window every 60 s): managers send a
+// short beacon there with probability 1/2, everyone listens; a node that hears
+// exactly one manager of a better net leaves for it.
+static void meeting() {
+  std::vector<int> tx;
+  for (int m = 0; m < NN; m++)
+    if (alive[m] && g_simTimeUs >= awayUntil[m] && g_apis[m]->role() == MANAGER && rnd() % 2) tx.push_back(m);
+  for (int r = 0; r < NN; r++) {
+    if (!alive[r] || g_simTimeUs < awayUntil[r]) continue;
+    int heard = -1, c = 0;
+    bool txing = false;
+    for (int m : tx) {
+      if (m == r) { txing = true; continue; }
+      if (group[m] != group[r]) continue;
+      if (g_meet == 1 && tclass[m] != tclass[r]) continue;  // one slot: 1 s off is a different slot
+      heard = m; c++;
+    }
+    if (txing || c != 1 || (int)(rnd() % 100) < loss[heard][r]) continue;
+    int mine = managerOf(r);
+    if (heard == mine) continue;
+    int role = g_apis[r]->role();
+    if (role != MEMBER && role != MANAGER) continue;
+    if (betterNet(heard, mine)) moveTo(r, heard);
+  }
+}
+
 static void runFor(double sec) {
   int64_t end = g_simTimeUs + (int64_t)(sec * 1e6);
   int64_t s = g_simTimeUs / T;
   while (g_simTimeUs < end) {
-    if ((s * T) % 1000000 < T) perSecond();
+    if ((s * T) % 1000000 < T) {
+      perSecond();
+      int64_t sec = s * T / 1000000;
+      if (g_meet && sec % (g_meet == 2 ? 60 : 10) == 0) meeting();
+    }
     step(s++);
   }
 }
@@ -331,6 +424,81 @@ static void pct(const char* lbl, std::vector<double> v) {
   if (miss) printf("    %-22s %d node(s) never joined\n", "", miss);
 }
 
+
+// Startup study: SIM_PREF boards may start a net after 20 s, the rest wait
+// 180 s (set listen); SIM_MEET 1 = meeting slot every 10 s, 2 = wide window
+// every 60 s; SIM_CASE cold | cold1s | partial | preflate.
+static int startupStudy() {
+  g_scoutHeal = true;
+  int pref = getenv("SIM_PREF") ? atoi(getenv("SIM_PREF")) : 0;
+  g_meet = getenv("SIM_MEET") ? atoi(getenv("SIM_MEET")) : 0;
+  std::string cs = getenv("SIM_CASE") ? getenv("SIM_CASE") : "cold";
+  for (int i = 0; i < NN; i++) {
+    tclass[i] = 0;
+    g_xapis[i]->setListen(pref && i >= pref ? 180 : 20);
+  }
+  auto offOne = [&](std::vector<int> v, int k) {  // k of these boards get time 1 s off
+    for (int j = 0; j < k && j < (int)v.size(); j++) { int x = j + (int)random(0, (long)v.size() - j); std::swap(v[j], v[x]); tclass[v[j]] = 1; }
+  };
+  std::vector<int> everyone;
+  for (int i = 0; i < NN; i++) everyone.push_back(i);
+  int64_t t0 = 0;
+  if (cs == "partial") {
+    // A settled net, then half the boards lose power for 10 s; 3 in 4 of
+    // them come back with GPS time 1 s off (tonight: 4 of 8, 3 off).
+    for (int i = 0; i < NN; i++) powerAt[i] = 1000000 + (int64_t)(urand() * 60e6);
+    Settle s0 = settle(0, 60, 2400);
+    if (s0.t < 0) { printf("R startup case=%s settle=-1 note=never-formed\n", cs.c_str()); return 0; }
+    runFor(600);
+    std::vector<int> down;
+    for (int i = 0; i < NN; i++) if (rnd() % 2 == 0 && (int)down.size() < NN / 2) down.push_back(i);
+    while ((int)down.size() < NN / 2) { int x = (int)random(0, NN); if (std::find(down.begin(), down.end(), x) == down.end()) down.push_back(x); }
+    for (int i : down) { alive[i] = false; powerAt[i] = g_simTimeUs + 10000000 + (int64_t)(urand() * 2e6); }
+    int k = std::max(1, (int)(down.size() * 3 / 4));
+    offOne(down, k);
+    t0 = g_simTimeUs;
+    // restarted boards begin again from scratch (a reboot)
+    for (int i : down) { g_cur = i; g_apis[i]->init(macOf(i, g_seed), names[i], 8); g_xapis[i]->setListen(pref && i >= pref ? 180 : 20); }
+  } else {
+    bool late = cs == "preflate";
+    for (int i = 0; i < NN; i++) {
+      powerAt[i] = 1000000 + (int64_t)(urand() * 1e6);  // one supply: all within 1 s
+      if (late && i < pref) powerAt[i] += 180000000;      // preferred boards 3 min late
+    }
+    if (cs == "cold1s") offOne(everyone, std::max(2, NN / 4));
+  }
+  cnt = Count();
+  g_moves = 0;
+  // Follow until one net for 60 s (at most 40 min).
+  double start = g_simTimeUs / 1e6, okSince = -1, splitS = 0, settleT = -1;
+  int maxNets = 0;
+  while (g_simTimeUs / 1e6 - start < 2400) {
+    runFor(1);
+    State st = look(0);
+    int nets = st.mgrs;
+    maxNets = std::max(maxNets, nets);
+    if (nets > 1) splitS++;
+    bool allOn = true;
+    for (int i = 0; i < NN; i++) if (!alive[i]) allOn = false;
+    double now = g_simTimeUs / 1e6;
+    if (allOn && st.one()) {
+      if (okSince < 0) okSince = now;
+      if (now - okSince >= 60) { settleT = okSince - t0 / 1e6 - (t0 ? 0 : 1); break; }
+    } else okSince = -1;
+  }
+  int rejoins = cnt.follow + cnt.lostMgr + cnt.slotTaken;
+  int cls1 = 0;
+  for (int i = 0; i < NN; i++) cls1 += tclass[i];
+  printf("R startup case=%s pref=%d meet=%d settle=%d maxnets=%d splitsec=%.0f rejoins=%d moves=%d started=%d off1s_left=%d\n",
+         cs.c_str(), pref, g_meet, (int)settleT, maxNets, splitS, rejoins, g_moves, cnt.started, cls1);
+  // Then 30 min of calm: does it stay one net?
+  int split2 = 0;
+  for (int t = 0; t < 1800; t++) { runFor(1); if (look(0).mgrs > 1) split2++; }
+  State e = look(0);
+  printf("R after30 splitsec=%d mgrs=%d notin=%d rejoins=%d\n", split2, e.mgrs, e.other, cnt.follow + cnt.lostMgr + cnt.slotTaken - rejoins);
+  return 0;
+}
+
 int main(int argc, char** argv) {
   NN = argc > 1 ? atoi(argv[1]) : 8;
   g_seed = argc > 2 ? atoi(argv[2]) : 1;
@@ -346,6 +514,7 @@ int main(int argc, char** argv) {
   initNodes(baseLoss, spread);
   printf("== %d nodes, seed %d, loss %d%%+0..%d%% per link, power-up spread %.0f s\n", NN, g_seed, baseLoss, spread, stagger);
 
+  if (sc == "startup") return startupStudy();
   bool all = sc == "all";
   // 1. Cold start: every board powers up, GPS time arrives at a random moment.
   bool same = sc == "coldsame";

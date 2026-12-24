@@ -71,4 +71,5 @@ static bool apiOwnSlot() {
   return false;
 }
 static bool apiHaveMap() { return net::s_haveMap; }
-ScaleApi CAT(xapi_, NODE) = {apiMgrId, apiDeputy, apiMapVer, apiOwnSlot, apiHaveMap};
+static void apiSetListen(int sec) { g_settings.listenSec = (uint16_t)sec; }
+ScaleApi CAT(xapi_, NODE) = {apiMgrId, apiDeputy, apiMapVer, apiOwnSlot, apiHaveMap, apiSetListen};
