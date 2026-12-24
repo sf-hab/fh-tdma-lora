@@ -1600,8 +1600,11 @@ const char* nodeLabel(uint8_t addr) {
   static char buf[4][12];
   static uint8_t k = 0;
   char* b = buf[k++ & 3];
+  // Off the net (listening, joining) myAddr() is only the static-mode id, which
+  // can equal a real node's address on the net being joined: don't call that node "me".
+  bool slotted = g_settings.netMode == NetMode::Static || s_role != Role::Off;
   uint8_t me = myAddr();
-  const char* n = (addr != ADDR_NONE && addr == me) ? g_settings.name : nameFor(addr);
+  const char* n = (slotted && addr != ADDR_NONE && addr == me) ? g_settings.name : nameFor(addr);
   if (n && n[0]) strlcpy(b, n, sizeof(buf[0]));
   else if (addr == ADDR_NONE) strlcpy(b, "id ?", sizeof(buf[0]));
   else snprintf(b, sizeof(buf[0]), "id %u", addr);
