@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-LilyGO T-Beam, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S: building and setting
+LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S: building and setting
 them up. Pins for every board are in [Wiring](wiring.md).
 
 ## LilyGO T-Beam
@@ -30,6 +30,22 @@ set power 10         or what you need; 70cm is not limited to 15.247 power
 70cm uses 10 channels (433.1-434.9 MHz, 200 kHz apart; `set base70` moves them), CW/RTTY ID on 433.7 MHz, and no
 adaptive hop set (too few channels). All nodes of a 70cm net, including an E22 board, must
 be on 70cm. A 915 MHz T-Beam can't join it.
+
+## LilyGO T-Beam Supreme
+
+The ESP32-S3 T-Beam, with an SX1262, an AXP2101 power chip, an SH1106 OLED and a built-in
+GPS (L76K or u-blox MAX-M10S, both read at 9600 baud with PPS wired). Build
+`tbeam_supreme` (915 MHz; the 433 MHz and LR1121 versions are not supported yet).
+Pins: [Wiring, T-Beam Supreme](wiring.md#lilygo-t-beam-supreme-915-mhz) (nothing to wire).
+
+The terminal is the S3's own USB port, like the XIAO. Flash it with
+`pio run -e tbeam_supreme -t upload`. `upload_all` takes any native-USB board for a XIAO,
+so give the Supreme a line in `boards.txt` (`COM14 tbeam_supreme`). If the upload doesn't
+start, hold BOOT, press and release RST, let go of BOOT, and upload again.
+
+At boot it prints `boot: pmu AXP2101`. Then set it up like any node (`set call`, `set name`,
+and `set time auto` is already the default). `gps` should show data within a few seconds and
+PPS once it has a fix. The board has no user LED, no slot timing pulse and no voice.
 
 ## Seeed XIAO ESP32-S3 + Wio-SX1262
 

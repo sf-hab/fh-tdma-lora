@@ -10,6 +10,7 @@ version: **0.35.4**.
 | Heltec WiFi LoRa 32 V3 / V3.2 (ESP32-S3) | SX1262 | `heltec_v3` (default; only board with audio/voice) |
 | LilyGO T3 LoRa32 V2.1_1.6 | SX1276 | `lora32_v21` |
 | LilyGO T-Beam v1.0/1.1/1.2 (built-in GPS) | SX1276 or SX1262 | `tbeam`, `tbeam_sx1262` (433 MHz: `tbeam_433`, `tbeam_sx1262_433`) |
+| LilyGO T-Beam Supreme (ESP32-S3, built-in GPS) | SX1262 | `tbeam_supreme` |
 | Seeed XIAO ESP32-S3 + Wio-SX1262 | SX1262 | `xiao_s3_wio` (`xiao_s3_wio_voice` with voice) |
 | Ebyte E22-400M22S on an ESP32 DevKitC | SX1262, 410-493 MHz | `e22_400m_esp32` (70 cm Part 97 only) |
 | Heltec WiFi LoRa 32 V2 | SX1276 | `heltec_v2` |
@@ -32,7 +33,7 @@ Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 | [Linux and Raspberry Pi](docs/linux.md) | The `dialout` group, `send_all.sh`, `log_all.sh`, `boards.sh`, `upload_all.sh`, with the Pi bridge |
 | [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 audio and PTT (with the V2 pin-card labels), E22 module, slot pulse |
 | [Using the net](docs/using-the-net.md) | Voice, position reports, texts, busy channels and blocks, fixed-frequency nets, adaptive power, spreading factor and bandwidth, power save |
-| [Other boards](docs/boards.md) | LilyGO T-Beam, Seeed XIAO ESP32-S3, Ebyte E22-400M22S |
+| [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S |
 | [Amateur bands (Part 97)](docs/part97.md) | 33 cm and 70 cm, station ID, orthogonal nets, capacity |
 | [Noise survey](docs/noise-survey.md) | Wardriving: map where the band is noisy, real signals or receiver overload |
 | [Terminal commands](docs/commands.md) | Every command, grouped |
@@ -89,6 +90,7 @@ pins to avoid for each board: [docs/wiring.md](docs/wiring.md).
 | Heltec V2 | GPIO23 | GPIO17 | GPIO39 | |
 | LilyGO T3 LoRa32 V2.1 | GPIO34 | GPIO4 | GPIO39 | |
 | LilyGO T-Beam (all) | built in | built in | built in | nothing |
+| LilyGO T-Beam Supreme | built in | built in | built in | nothing |
 | XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | |
 | E22-400M22S + DevKitC | GPIO16 | GPIO17 | GPIO4 | E22: SCK 18, MISO 19, MOSI 23, NSS 5, NRST 27, BUSY 26, DIO1 33, RXEN 14, TXEN 13, 3.3 V |
 
@@ -182,12 +184,14 @@ monitors (PuTTY, `log_all`), and double-click `upload_all.bat` (or run `.\upload
 It finds every board, builds each board type once and flashes all boards in parallel
 (`-OneAtATime` flashes them in turn). Boards on a USB-serial chip (CP210x/CH9102/CH340:
 Heltec, LilyGO, T-Beam) get `-Env` (default `heltec_v3`); boards on the ESP32-S3's own USB
-(XIAO) get `-XiaoEnv` (default `xiao_s3_wio_voice`). For anything else, or to pin a board
+(XIAO, T-Beam Supreme) get `-XiaoEnv` (default `xiao_s3_wio_voice`), so a T-Beam Supreme
+needs a `boards.txt` line. For anything else, or to pin a board
 to a build, list it in `boards.txt` next to the script, one `COMx env` per line:
 
 ```
 COM9   xiao_s3_wio_voice
 COM12  tbeam_sx1262       # the T-Beam
+COM14  tbeam_supreme      # the T-Beam Supreme
 ```
 
 `-Ports COM3,COM5` limits the run to those ports. A failed board prints the end of its
@@ -264,7 +268,7 @@ src/display.*      OLED status screen
 src/audio.*        INMP441 I2S mic, MAX98357A I2S out (or sigma-delta), PTT, audio tests
 src/voice.*        Codec2 push-to-talk: encode, floor control, jitter buffer, decode
 src/net.*          net manager: listen, join, slot map, N growth, call signs, failover
-src/pmu.*          T-Beam power chip (AXP192/AXP2101): powers the radio and GPS
+src/pmu.*          T-Beam / T-Beam Supreme power chip (AXP192/AXP2101): powers the radio and GPS
 src/pos.*          position reports: when to send, encode/decode, pos command, distances
 src/apc.*          adaptive TX power: path loss per node, power for the farthest one
 src/msg.*          text acknowledgements, retries, duplicate filter, @CALL addressing, long texts
