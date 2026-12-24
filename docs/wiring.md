@@ -25,6 +25,7 @@ built into most boards; their pins are listed for reference only.
 | Heltec V2 (`heltec_v2`) | GPIO23 | GPIO17 | GPIO39 | none |
 | LilyGO T3 LoRa32 V2.1_1.6 (`lora32_v21`) | GPIO34 | GPIO4 | GPIO39 | none |
 | LilyGO T-Beam, all variants (`tbeam`, `tbeam_sx1262`, `tbeam_433`, `tbeam_sx1262_433`) | built in (34) | built in (12) | built in (37) | none: GPS, radio and OLED are on the board |
+| LilyGO T-Beam Supreme (`tbeam_supreme`) | built in (9) | built in (8) | built in (6) | none: GPS, radio and OLED are on the board |
 | Seeed XIAO ESP32-S3 + Wio-SX1262 (`xiao_s3_wio`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | none: the radio is on the kit |
 | Seeed XIAO ESP32-S3 + Wio-SX1262, voice (`xiao_s3_wio_voice`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | INMP441 mic, MAX98357A amp, PTT on D1-D5 (below) |
 | Ebyte E22-400M22S + ESP32 DevKitC (`e22_400m_esp32`) | GPIO16 | GPIO17 | GPIO4 | the whole E22 module (below) |
@@ -157,6 +158,24 @@ antenna (915 or 433 MHz to match the board) and the GPS antenna before powering 
 At boot it prints `boot: pmu AXP192` (or AXP2101): the power chip switches the radio and
 GPS on. "PMU not found" means they may be unpowered. The radio module's shield or label
 says SX1276/SX1278 or SX1262, which picks the env.
+
+## LilyGO T-Beam Supreme (915 MHz)
+
+Nothing to wire: GPS, radio, OLED and the power chip are on the board. Fit the 915 MHz
+LoRa antenna and the GPS antenna before powering it. Pins are from LilyGO's own examples.
+
+| Function | GPIO |
+|---|---|
+| GPS TX → ESP32 / ESP32 → GPS RX / PPS / GPS wake (held high) | 9 / 8 / 6 / 7 |
+| LoRa SCK / MISO / MOSI / CS / RST | 12 / 13 / 11 / 10 / 5 |
+| LoRa DIO1 / BUSY (SX1262, TCXO 1.8 V, DIO2 drives the RF switch) | 1 / 4 |
+| OLED (SH1106) I2C SDA / SCL | 17 / 18 |
+| Power chip (AXP2101) and RTC I2C SDA / SCL | 42 / 41 |
+| LED, slot timing pulse | none |
+
+The terminal is the ESP32-S3's own USB port. At boot it prints `boot: pmu AXP2101`: the
+power chip switches the radio (ALDO3) and GPS (ALDO4) on. "PMU not found" means they
+may be unpowered.
 
 ## Seeed XIAO ESP32-S3 + Wio-SX1262
 

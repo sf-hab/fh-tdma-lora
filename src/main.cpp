@@ -34,8 +34,8 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   Serial.printf("\r\nFH-TDMA %s starting\r\n", FW_VERSION);
-  pinMode(PIN_LED, OUTPUT);
-  digitalWrite(PIN_LED, LED_OFF);
+  if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
+  LED_SET(LED_OFF);
   // No randomSeed(): with a seed, Arduino-ESP32's random() switches from the
   // hardware RNG to rand(), whose state is per FreeRTOS task. Only this task
   // would be seeded, and every board's radio task would draw the same numbers
@@ -48,7 +48,7 @@ void setup() {
 
   step("pmu");
   pmu::begin();
-#if defined(BOARD_TBEAM)
+#if defined(BOARD_TBEAM) || defined(BOARD_TBEAM_SUPREME)
   Serial.printf("boot: pmu %s\r\n", pmu::name());
 #endif
   step("settings");

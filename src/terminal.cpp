@@ -811,6 +811,8 @@ static void cmdAudio(const char* what, const char* val, bool extra) {
 static void pinScan() {
 #if defined(BOARD_XIAO_S3_WIO)
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 43, 44};
+#elif defined(BOARD_TBEAM_SUPREME)
+  static const int8_t cand[] = {2, 3, 6, 9, 15, 16, 21, 38, 39, 48};
 #elif defined(BOARD_HELTEC_V3)
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 7, 19, 20, 38, 39, 40, 41, 42, 45, 46, 47, 48};
 #else
