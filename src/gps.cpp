@@ -210,6 +210,14 @@ void loop() {
       }
     }
   }
+  // An RMC is paired in the pass that parsed it or never. If it couldn't be
+  // (no PPS edge yet after boot, or this edge already used), its updated
+  // flags would otherwise stay set, and the check above would pair its time
+  // with the next edge as soon as that edge's burst starts: 1 s behind, and
+  // the same again every second after (bench, 2026-12-24: W6MRR-3 and -69
+  // paired RMC "91 ms after its edge" and read 1 s behind; test_gps.cpp).
+  if (s_gps.date.isUpdated()) (void)s_gps.date.value();
+  if (s_gps.time.isUpdated()) (void)s_gps.time.value();
 }
 
 Fix fix() {
