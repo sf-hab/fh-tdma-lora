@@ -34,7 +34,7 @@ static void step(const char* what) {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.printf("\r\nFH-TDMA %s starting\r\n", FW_VERSION);
+  Serial.printf("\r\nFH-TDMA %s starting\r\nPhone page: " PHONE_URL "\r\n", FW_VERSION);
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
   LED_SET(LED_OFF);
   // No randomSeed(): with a seed, Arduino-ESP32's random() switches from the

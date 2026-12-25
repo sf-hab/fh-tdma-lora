@@ -23,6 +23,11 @@ Wio-SX1262 (up to 9 boards): static and managed slots, time with and without GPS
 good voice in docs/using-the-net.md). A T-Beam Supreme has joined a bench net (PPS not yet checked). The other boards' builds are compile-checked only.
 Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 
+**Phone page:** https://sf-hab.github.io/fhtdma-web/ runs a node from a phone over USB or
+Bluetooth, and can be installed to the home screen (docs/phone.md).
+
+<img src="docs/phone-page-qr.png" alt="QR code for the phone page" width="140">
+
 **In this file:** Quick start · Wiring at a glance · How it works · Build and flash · Code layout
 
 **More in [docs/](docs/):**
