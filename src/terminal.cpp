@@ -1,6 +1,7 @@
 #include "terminal.h"
 #include "bridge.h"
 #include "ble.h"
+#include "update.h"
 #include "app.h"
 #include "audio.h"
 #include "voice.h"
@@ -156,6 +157,8 @@ static const char* const HELP_DIAG =
     "  set lightsleep on|off with powersave: ESP32 light sleep in those slots (not in time mode gps;\r\n"
     "                       waits 2 min after boot or typing; USB terminal may drop, reboot to reach it)\r\n"
     "  set ble on|off       Bluetooth LE terminal (phone page, BLE serial apps); reboot to apply\r\n"
+    "  update               firmware update over Bluetooth: version, board type, key, last result\r\n"
+    "  update abort         stop an update that is being received\r\n"
     "  reboot               restart the board\r\n";
 
 static void help(const char* group) {
@@ -941,6 +944,13 @@ static void runCommand(char* line) {
     help(a1);
   } else if (!strcasecmp(cmd, "status")) {
     app::printStatus(Term);
+  } else if (!strcasecmp(cmd, "update")) {
+    if (a1 && !strcasecmp(a1, "abort")) {
+      if (update::active()) update::abort("stopped from the terminal");
+      else Term.print("No update is being received.\r\n");
+    } else {
+      update::printStatus(Term);
+    }
   } else if (!strcasecmp(cmd, "pos")) {
     pos::printPos(Term);
   } else if (!strcasecmp(cmd, "scan")) {

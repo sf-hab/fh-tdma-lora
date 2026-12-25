@@ -19,6 +19,9 @@ void write(const uint8_t* data, size_t len);
 int available();
 int read();
 
+// Firmware update answers (update.cpp) on the update characteristic.
+bool updateNotify(const uint8_t* data, size_t len);
+
 void printStatus(Print& out);
 
 }  // namespace ble

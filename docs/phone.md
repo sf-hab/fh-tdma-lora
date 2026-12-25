@@ -172,3 +172,8 @@ work. On a PC, Chrome also allows `http://localhost` (`python -m http.server` in
 Chrome on Android only got Web Serial recently (Chrome 148, and only on phones that
 expose serial ports), so the page uses WebUSB on the phone, which every Android Chrome
 has.
+
+## Firmware update
+
+Over Bluetooth, Tools (Technician mode), **Firmware update** sends a new firmware file
+to the board. See [Firmware update over Bluetooth](firmware-update.md).
