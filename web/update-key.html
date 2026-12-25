@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FH-TDMA update signing key</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:720px;margin:0 auto;padding:16px;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border-top:6px solid #e4002b}
+h1{font-size:20px}
+button{font:inherit;font-weight:700;padding:10px 16px;border:2px solid #e4002b;background:#e4002b;color:#fff;border-radius:6px;cursor:pointer}
+textarea{width:100%;box-sizing:border-box;font:13px/1.35 ui-monospace,Consolas,monospace;padding:8px}
+.warn{border-left:4px solid #e4002b;padding:4px 10px}
+</style>
+</head>
+<body>
+<h1>Make the firmware update signing key</h1>
+<p>This makes the key pair that signs Bluetooth update files (docs/firmware-update.md). It runs in this
+browser only: nothing is sent anywhere. Open this file in Chrome or Edge on your own computer.</p>
+<p><button id="go">Make a key pair</button></p>
+<div id="out" hidden>
+  <h2>1. Private key: keep it secret</h2>
+  <p class="warn">Save it in a password manager, and paste it into the <b>FH_UPDATE_KEY</b> secret of
+  sf-hab/fhtdma-install (Settings, Secrets and variables, Actions). Never commit it or post it.
+  Anyone with it can make files your boards accept.</p>
+  <textarea id="priv" rows="6" readonly></textarea>
+  <p><button id="save">Save as update-key.pem</button></p>
+  <h2>2. Public key: goes in the firmware</h2>
+  <p>This is <code>include/update_key.h</code>. It is safe to share and commit.</p>
+  <textarea id="pub" rows="14" readonly></textarea>
+  <p>Fingerprint <b id="fp"></b> (the board's <code>update</code> command shows it).</p>
+</div>
+<script>
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a)));
+const hex = a => Array.from(new Uint8Array(a), x => x.toString(16).padStart(2, '0'));
+document.getElementById('go').onclick = async () => {
+  if (!window.crypto?.subtle) return alert('This browser has no Web Crypto here. Use Chrome or Edge, or python tools/fhupdate.py keygen.');
+  const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pk = b64(await crypto.subtle.exportKey('pkcs8', k.privateKey));
+  const pem = '-----BEGIN PRIVATE KEY-----\n' + pk.match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----\n';
+  const raw = await crypto.subtle.exportKey('raw', k.publicKey);   // 65 bytes: 04 || X || Y
+  const fp = hex(await crypto.subtle.digest('SHA-256', raw)).slice(0, 4).join('');
+  const h = hex(raw).map(x => '0x' + x), rows = [];
+  for (let i = 0; i < h.length; i += 13) rows.push('    ' + h.slice(i, i + 13).join(', ') + ',');
+  document.getElementById('priv').value = pem;
+  document.getElementById('pub').value = '#pragma once\n' +
+    '// Public half of the key that signs firmware update files (.fhu). A board takes an\n' +
+    '// update over Bluetooth only if its file is signed with the matching private key.\n' +
+    '// The private key never goes in this repository (docs/firmware-update.md).\n' +
+    `// Key fingerprint ${fp} (the \`update\` command shows it).\n` +
+    '#include <stdint.h>\n\nstatic const uint8_t UPDATE_PUBKEY[65] = {\n' + rows.join('\n') + '\n};\n';
+  document.getElementById('fp').textContent = fp;
+  document.getElementById('out').hidden = false;
+  document.getElementById('save').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([pem], { type: 'application/x-pem-file' }));
+    a.download = 'update-key.pem'; a.click();
+  };
+};
+</script>
+</body>
+</html>

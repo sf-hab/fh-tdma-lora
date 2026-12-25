@@ -83,6 +83,36 @@
 #define PIN_OLED_SCL   22
 #define PIN_OLED_RST   -1
 #define PIN_VEXT       -1
+#elif defined(BOARD_TBEAM_SUPREME)
+// ---- LilyGO T-Beam Supreme (ESP32-S3 + SX1262, built-in GPS, SH1106 OLED) ----
+// Pins from LilyGO's LilyGo-LoRa-Series utilities.h (T_BEAM_S3_SUPREME_SX1262).
+// The AXP2101 power chip (on its own I2C bus, SDA 42 / SCL 41) powers the radio
+// (ALDO3) and GPS (ALDO4); src/pmu.cpp turns them on. The terminal is the S3's native USB.
+#define RADIO_SX1262
+#define PIN_LORA_SCK   12
+#define PIN_LORA_MISO  13
+#define PIN_LORA_MOSI  11
+#define PIN_LORA_CS    10
+#define PIN_LORA_RST   5
+#define PIN_LORA_BUSY  4
+#define PIN_LORA_DIO1  1
+#define LORA_DIO2_RF_SWITCH
+#define LORA_TCXO_V    1.8f
+#define PIN_LED        -1           // no user LED (the red one is the charge LED)
+// Built-in GPS (L76K or u-blox MAX-M10S, both 9600 baud from the factory):
+// GPS TX -> GPIO9, GPIO8 -> GPS RX, PPS -> GPIO6. GPIO7 is the GPS wake line, held high.
+#define PIN_GPS_RX     9
+#define PIN_GPS_TX     8
+#define PIN_GPS_PPS    6
+#define PIN_GPS_WAKE   7
+#define PIN_SLOT_DEBUG -1           // no slot pulse (header pin use not checked yet)
+#define PIN_OLED_SDA   17           // SH1106 OLED (and the QMC6310 compass)
+#define PIN_OLED_SCL   18
+#define PIN_OLED_RST   -1
+#define PIN_VEXT       -1
+#define OLED_SH1106
+#define PIN_PMU_SDA    42           // AXP2101 and PCF8563 RTC
+#define PIN_PMU_SCL    41
 #elif defined(BOARD_XIAO_S3_WIO)
 // ---- Seeed XIAO ESP32-S3 + Wio-SX1262 kit (862-930 MHz) ----
 // The terminal is the S3's native USB. Pins are GPIO numbers (XIAO pad names in brackets).
@@ -185,6 +215,8 @@
 #define LED_ON  HIGH
 #define LED_OFF LOW
 #endif
+// Set the LED, on boards that have one (PIN_LED -1 = none).
+#define LED_SET(v) do { if (PIN_LED >= 0) digitalWrite(PIN_LED, (v)); } while (0)
 #ifndef AUDIO_OUT_I2S
 #define AUDIO_OUT_I2S  0
 #endif
@@ -234,4 +266,4 @@
 #define PKT_PAYLOAD_MAX 51
 #define PKT_MAX_LEN    (PKT_HEADER_LEN + PKT_PAYLOAD_MAX)   // 57 bytes
 
-#define FW_VERSION     "0.35.5"
+#define FW_VERSION     "0.36.1"

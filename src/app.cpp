@@ -7,6 +7,7 @@
 #include "settings.h"
 #include "terminal.h"
 #include "ble.h"
+#include "boardid.h"
 #include "timebase.h"
 #include "timesrc.h"
 #include "net.h"
@@ -365,7 +366,7 @@ void printStats(Print& out) {
 }
 
 void printStatus(Print& out) {
-  out.printf("Firmware:  %s\r\n", FW_VERSION);
+  out.printf("Firmware:  %s (%s)\r\n", FW_VERSION, FH_BOARD_ENV);
   out.printf("Net call:  %s (tag 0x%02X)", g_settings.call, netTag());
   if (orthMode()) out.printf(", orthogonal group %s net %u", g_settings.hopGroup, g_settings.netNum);
   out.print("\r\n");

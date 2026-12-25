@@ -7,11 +7,17 @@
 #include "radio.h"
 #include "settings.h"
 #include "timebase.h"
+#ifdef OLED_SH1106
+#include <SH1106Wire.h>  // T-Beam Supreme: SH1106 controller, same drawing calls
+typedef SH1106Wire OledWire;
+#else
 #include <SSD1306Wire.h>
+typedef SSD1306Wire OledWire;
+#endif
 
 namespace display {
 
-static SSD1306Wire s_oled(0x3c, PIN_OLED_SDA, PIN_OLED_SCL, GEOMETRY_128_64, I2C_ONE, 400000);
+static OledWire s_oled(0x3c, PIN_OLED_SDA, PIN_OLED_SCL, GEOMETRY_128_64, I2C_ONE, 400000);
 static bool s_ok = false;
 static uint32_t s_nextMs = 0;
 

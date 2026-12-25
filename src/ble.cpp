@@ -1,5 +1,6 @@
 #include "ble.h"
 #include "settings.h"
+#include "update.h"
 #include <NimBLEDevice.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -9,6 +10,10 @@
 #define NUS_SERVICE "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 #define NUS_RX      "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
 #define NUS_TX      "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+// Firmware update (update.cpp): one characteristic, phone writes without response,
+// board answers with notifications.
+#define UPD_SERVICE "4FD10001-7B8C-4A5E-9F2D-1C3E5A7B9D01"
+#define UPD_CHAR    "4FD10002-7B8C-4A5E-9F2D-1C3E5A7B9D01"
 
 namespace ble {
 
@@ -21,6 +26,7 @@ static volatile bool s_subscribed = false;  // the client listens to TX
 static volatile bool s_flush = false;       // drop queued output (client gone), done in loop()
 static volatile uint16_t s_mtu = 23;
 static NimBLECharacteristic* s_tx = nullptr;
+static NimBLECharacteristic* s_upd = nullptr;
 static StreamBufferHandle_t s_txBuf = nullptr, s_rxBuf = nullptr;
 static SemaphoreHandle_t s_txLock = nullptr;  // printAsync can come from more than one task
 static uint8_t s_pend[244];                   // a chunk the stack had no room for, sent next loop
@@ -37,6 +43,7 @@ class ServerCb : public NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override {
     s_subscribed = false;  // advertising restarts by itself (advertiseOnDisconnect)
     s_flush = true;
+    update::onBleDisconnect();
   }
   void onMTUChange(uint16_t mtu, NimBLEConnInfo&) override { s_mtu = mtu; }
 };
@@ -56,7 +63,15 @@ class RxCb : public NimBLECharacteristicCallbacks {
   }
 };
 
+class UpdCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo&) override {
+    const NimBLEAttValue& v = c->getValue();
+    update::onBlePacket(v.data(), v.size());
+  }
+};
+
 static ServerCb s_serverCb;
+static UpdCb s_updCb;
 static TxCb s_txCb;
 static RxCb s_rxCb;
 
@@ -78,6 +93,10 @@ void begin() {
   NimBLECharacteristic* rx = svc->createCharacteristic(NUS_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
   rx->setCallbacks(&s_rxCb);
   svc->start();
+  NimBLEService* upd = srv->createService(UPD_SERVICE);
+  s_upd = upd->createCharacteristic(UPD_CHAR, NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY);
+  s_upd->setCallbacks(&s_updCb);
+  upd->start();
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(NUS_SERVICE);  // service in the advertisement, name in the scan response
   adv->enableScanResponse(true);
@@ -128,6 +147,16 @@ void loop() {
     if (!s_tx->notify(s_pend, s_pendLen)) return;  // stack busy: try this chunk again next pass
     s_pendLen = 0;
   }
+}
+
+bool updateNotify(const uint8_t* data, size_t len) {
+  if (!s_running || !s_upd) return false;
+  // Retried briefly: these few messages matter (acks, errors), unlike terminal output.
+  for (int i = 0; i < 20; i++) {
+    if (s_upd->notify(data, len)) return true;
+    delay(5);
+  }
+  return false;
 }
 
 void printStatus(Print& out) {

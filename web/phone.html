@@ -151,6 +151,9 @@ nav small{display:block;font-size:11px;font-weight:400;color:var(--mute);line-he
 #err{display:none;background:var(--red);color:#fff;padding:10px 12px;font-size:14px}
 #err.show{display:block}
 #err a{color:#fff}
+#fw progress{width:100%;height:18px;accent-color:var(--red)}
+#fw dl{margin:6px 0}
+#fwMsg.bad{color:var(--red);font-weight:700}#fwMsg.good{color:var(--ok);font-weight:700}
 dialog{border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);max-width:340px}
 dialog .row{flex-direction:column;align-items:stretch}
 #nd .row{flex-direction:row}
@@ -286,6 +289,17 @@ dialog::backdrop{background:#0008}
           <button data-c="help">Help<small>all commands</small></button>
         </div>
         <div class="lab">Settings: tap one, finish it in the box below</div><div class="chips" data-group="diag"></div>
+      </details>
+      <details class="cat" id="fw"><summary>Firmware update <small>over Bluetooth</small></summary>
+        <dl class="gps"><dt>This board</dt><dd id="fwBoard">Connect, then tap Status.</dd><dt>File</dt><dd id="fwFile">None chosen.</dd></dl>
+        <div class="keys">
+          <input type="file" id="fwPick" accept=".fhu,application/octet-stream" hidden><button id="fwChoose">Choose file<small>.fhu for this board</small></button>
+          <button id="fwGo" class="pri" disabled>Update<small>about 2 minutes</small></button>
+          <button id="fwStop" disabled>Cancel<small>stop sending</small></button>
+          <button data-c="update">Update info<small>key, last result</small></button>
+        </div>
+        <progress id="fwBar" max="1" value="0" hidden></progress>
+        <p class="hint" id="fwMsg">Download the update file for your board type (FH-TDMA-&lt;version&gt;-&lt;board&gt;.fhu) from the release page, connect over Bluetooth, choose the file, tap Update. The board leaves the net while it receives the file, then restarts. If the new firmware doesn't start properly, the board goes back to the old one by itself.</p>
       </details>
       <div class="lab">Any command <span id="rawHint" style="font-weight:400"></span></div>
       <div class="row"><input id="raw" placeholder="e.g. set power 10" autocomplete="off" autocapitalize="none" enterkeyhint="send"><button id="bRaw">Run</button></div>
@@ -433,6 +447,8 @@ class UsbLink {
 const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // page writes
 const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // node notifies
+const UPD = '4fd10001-7b8c-4a5e-9f2d-1c3e5a7b9d01';      // firmware update service (firmware 0.36 and later)
+const UPD_C = '4fd10002-7b8c-4a5e-9f2d-1c3e5a7b9d01';
 class BleLink {
   constructor(dev) { this.dev = dev; this.name = 'Bluetooth'; this.chain = Promise.resolve(); }
   async open(onData) {
@@ -447,6 +463,14 @@ class BleLink {
       onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
     });
     await this.tx.startNotifications();
+    try {                                          // older firmware has no update service
+      this.upd = await (await gatt.getPrimaryService(UPD)).getCharacteristic(UPD_C);
+      this.upd.addEventListener('characteristicvaluechanged', e => {
+        const v = e.target.value;
+        this.onUpd && this.onUpd(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+      });
+      await this.upd.startNotifications();
+    } catch (e) { this.upd = null; }
     this.dev.addEventListener('gattserverdisconnected', () => { if (this.alive) { this.alive = false; this.onLost && this.onLost(); } });
     this.alive = true;
     this.name = this.dev.name || 'Bluetooth';
@@ -455,6 +479,14 @@ class BleLink {
   write(bytes) {
     const w = c => this.rx.writeValueWithResponse ? this.rx.writeValueWithResponse(c) : this.rx.writeValue(c);   // older Web Bluetooth (Bluefy) has only writeValue
     const run = async () => { for (let i = 0; i < bytes.length; i += 128) await w(bytes.slice(i, i + 128)); };
+    return (this.chain = this.chain.then(run, run));
+  }
+  // Firmware update packets: in the same queue as terminal writes (one GATT operation at a time).
+  // Data goes without response where the browser has it (much faster); control packets with.
+  updWrite(bytes, resp) {
+    const c = this.upd;
+    const run = () => !resp && c.writeValueWithoutResponse ? c.writeValueWithoutResponse(bytes)
+                    : c.writeValueWithResponse ? c.writeValueWithResponse(bytes) : c.writeValue(bytes);
     return (this.chain = this.chain.then(run, run));
   }
   async close() { this.alive = false; try { this.dev.gatt.disconnect(); } catch (e) {} }
@@ -747,7 +779,7 @@ function setNet(c) {
 function parseStatus(l) {
   let m;
   const now = Date.now();
-  if ((m = l.match(/^Firmware:\s+(\S+)/))) { st.fw = m[1]; st.at = now; st.board = null; st.tsrcLine = false; }
+  if ((m = l.match(/^Firmware:\s+(\S+)(?:\s+\(([^)]+)\))?/))) { st.fw = m[1]; st.env = m[2] || null; st.at = now; st.board = null; st.tsrcLine = false; fwShow(); }
   else if ((m = l.match(/^Net call:\s+(\S+)/))) setNet(m[1]);
   else if ((m = l.match(/^Net role:\s+([^,]+), mode (\S+), ID ([0-9A-F]{8}), call (\S+)/))) { st.role = m[1]; st.netmode = m[2]; myCall = m[4]; st.missed = null; st.at = now; }
   else if ((m = l.match(/^\s+.*missed beacons (\d+)/))) st.missed = +m[1];
@@ -1209,13 +1241,124 @@ let refTimer = null;
 function autoRef() {
   clearInterval(refTimer);
   if ($('autoRef').checked) refTimer = setInterval(() => {
-    if (link && mode !== '?' && pending === 0 && document.visibilityState === 'visible' && !surv.on) refreshAll();
+    if (link && mode !== '?' && pending === 0 && document.visibilityState === 'visible' && !surv.on && !fw.busy) refreshAll();
     else redraw();
   }, 30000);
 }
 $('autoRef').onchange = autoRef;
 // Ages and online/offline states move on their own.
 setInterval(redraw, 5000);
+
+/* ---------- firmware update over Bluetooth (update.cpp has the protocol) ---------- */
+const fw = { file: null, info: null, busy: false, stop: false, acked: 0, sent: 0, resend: -1, kick: null, done: null };
+function fwParse(buf) {
+  const b = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder();
+  const str = (o, n) => td.decode(b.subarray(o, o + n)).replace(/\0.*$/s, '');
+  if (b.length < 193 || str(0, 4) !== 'FHU1' || dv.getUint16(4, true) !== 128) throw new Error('not a firmware update file (.fhu)');
+  const len = dv.getUint32(48, true);
+  if (192 + len !== b.length) throw new Error('file is cut short or damaged (length does not match)');
+  return { board: str(8, 24), version: str(32, 16), len };
+}
+function fwMsg(t, k) { const e = $('fwMsg'); e.textContent = t; e.className = 'hint' + (k ? ' ' + k : ''); }
+function fwShow() {
+  const ble = link instanceof BleLink;
+  $('fwBoard').textContent = !link ? 'Not connected.'
+    : st.fw ? `${st.fw}${st.env ? ', board type ' + st.env : ' (no board type: firmware before 0.36 can only be updated over USB)'}` : 'Tap Status to read it.';
+  $('fwFile').textContent = fw.info ? `${fw.info.version} for ${fw.info.board}, ${Math.round(fw.info.len / 1024)} KB` : (fw.file ? fw.file.name : 'None chosen.');
+  $('fwGo').disabled = fw.busy || !fw.info || !ble;
+  $('fwStop').disabled = !fw.busy;
+}
+$('fwChoose').onclick = () => $('fwPick').click();
+$('fwPick').onchange = async () => {
+  const f = $('fwPick').files[0];
+  fw.file = f || null; fw.info = null;
+  if (f) {
+    try { fw.buf = await f.arrayBuffer(); fw.info = fwParse(fw.buf); fwMsg('File read. Tap Update.'); }
+    catch (e) { fwMsg(f.name + ': ' + e.message, 'bad'); }
+  }
+  fwShow();
+};
+function fwLost() {
+  if (fw.busy && !fw.finished) fwMsg('Bluetooth connection lost: the update stopped. The board keeps its old firmware. Connect again and retry.', 'bad');
+  fw.busy = false; fw.done && fw.done();
+  setTimeout(fwShow, 0);
+}
+function fwNote(b) {
+  const td = new TextDecoder();
+  if (b[0] === 0x52 && b.length >= 6) {           // 'R': next byte wanted
+    const off = (b[1] | b[2] << 8 | b[3] << 16 | b[4] << 24) >>> 0;
+    if (off >= fw.acked) fw.acked = off;
+    if (b[5]) fw.resend = off;
+    fw.started = true; fw.heard = Date.now();
+    fw.kick && fw.kick();
+  } else if (b[0] === 0x49) {                     // 'I': accepted
+    const t = td.decode(b.subarray(1)); addLog('update: ' + t, 'x'); fwMsg('Board accepted the file: ' + t + '.');
+  } else if (b[0] === 0x4b) {                     // 'K': written and checked
+    const t = td.decode(b.subarray(1)); addLog('update: ' + t, 'x');
+    fw.finished = true;
+    fwMsg(`Done: ${t}. Bluetooth drops now. Connect again in about 15 s. The new firmware is on trial for its first minute: if it doesn't start properly, the board goes back to ${st.fw || 'the old firmware'} by itself.`, 'good');
+    fw.done && fw.done();
+  } else if (b[0] === 0x45) {                     // 'E': refused or failed
+    const t = td.decode(b.subarray(1)); addLog('update failed: ' + t, 'e');
+    fw.error = t; fwMsg('Update stopped: ' + t + '. The board keeps its old firmware.', 'bad');
+    fw.done && fw.done();
+  }
+}
+async function fwRun() {
+  const l = link, buf = new Uint8Array(fw.buf), len = buf.length;
+  const CHUNK = 176, WINDOW = 8192, t0 = Date.now();
+  fw.busy = true; fw.stop = false; fw.finished = false; fw.error = null; fw.acked = 0; fw.sent = 0; fw.resend = -1; fw.started = false; fw.heard = Date.now();
+  l.onUpd = fwNote;
+  $('fwBar').hidden = false; $('fwBar').value = 0;
+  fwShow();
+  const over = new Promise(r => fw.done = r);
+  const wait = ms => new Promise(r => { const t = setTimeout(r, ms); fw.kick = () => { clearTimeout(t); r(); }; });
+  const done = () => fw.finished || fw.error || fw.stop || !fw.busy;
+  try {
+    const b = new Uint8Array(5); b[0] = 0x42; new DataView(b.buffer).setUint32(1, len, true);
+    await l.updWrite(b, true);
+    while (!done() && !fw.started && Date.now() - fw.heard < 5000) await wait(200);
+    if (!done() && !fw.started) throw new Error('the board did not answer');
+    while (!done()) {
+      if (fw.resend >= 0) { fw.sent = fw.resend; fw.resend = -1; }
+      if (fw.sent < len && fw.sent - fw.acked < WINDOW) {
+        const n = Math.min(CHUNK, len - fw.sent), p = new Uint8Array(5 + n);
+        p[0] = 0x44; new DataView(p.buffer).setUint32(1, fw.sent, true); p.set(buf.subarray(fw.sent, fw.sent + n), 5);
+        await l.updWrite(p, false);
+        fw.sent += n;
+        $('fwBar').value = fw.acked / len;
+        if ((fw.sent & 0x3fff) < CHUNK) {
+          const s = (Date.now() - t0) / 1000, kb = fw.acked / 1024;
+          fwMsg(`Sending: ${Math.round(100 * fw.acked / len)}%, ${(kb / s).toFixed(1)} KB/s. Keep the phone near the board and this page open.`);
+        }
+      } else {
+        await wait(500);
+        // Nothing heard for 3 s: send again from the last byte the board confirmed.
+        if (!done() && Date.now() - fw.heard > 3000) {
+          if (Date.now() - fw.heard > 30000) throw new Error('the board stopped answering');
+          fw.sent = fw.acked; fw.heard = Date.now() - 1000;
+        }
+      }
+    }
+    if (fw.finished) { $('fwBar').value = 1; await Promise.race([over, sleep(3000)]); }
+    else if (fw.stop && link) { const a = new Uint8Array([0x41]); await l.updWrite(a, true).catch(() => {}); fwMsg('Cancelled. The board keeps its old firmware.'); }
+  } catch (e) {
+    fwMsg('Update stopped: ' + (e.message || e) + '. The board keeps its old firmware.', 'bad');
+    if (link) l.updWrite(new Uint8Array([0x41]), true).catch(() => {});
+  }
+  fw.busy = false; fw.kick = null; fw.done = null;
+  fwShow();
+}
+$('fwGo').onclick = async () => {
+  if (!(link instanceof BleLink)) return fwMsg('Connect over Bluetooth to update. Over a USB cable, use the setup utility.', 'bad');
+  if (!link.upd) return fwMsg('This board\'s firmware has no Bluetooth update (it came before 0.36). Update it once with the setup utility over USB.', 'bad');
+  const i = fw.info;
+  if (st.env && i.board !== st.env) return fwMsg(`This file is for ${i.board}, but the board is ${st.env}. Download the ${st.env} file.`, 'bad');
+  const q = `Update ${myCall || 'this board'} from ${st.fw || '?'} to ${i.version}? It leaves the net while the file goes over (about 2 minutes), then restarts.`;
+  if (await ask(q, ['Update', 'Cancel'], 0) !== 0) return;
+  fwRun();
+};
+$('fwStop').onclick = () => { fw.stop = true; fw.kick && fw.kick(); };
 
 /* ---------- connect ---------- */
 const isAndroid = /Android/i.test(navigator.userAgent);
@@ -1229,7 +1372,7 @@ async function connect(kind) {
     let l;
     if (kind === 'demo') l = new DemoLink();
     else if (kind === 'serial') l = new SerialLink(await navigator.serial.requestPort());
-    else if (kind === 'ble') l = new BleLink(await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'FH-' }], optionalServices: [NUS] }));
+    else if (kind === 'ble') l = new BleLink(await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'FH-' }], optionalServices: [NUS, UPD] }));
     else l = new UsbLink(await navigator.usb.requestDevice({ filters: USB_FILTERS }));
     await useLink(l);
   } catch (e) {
@@ -1240,12 +1383,13 @@ async function connect(kind) {
     showErr(esc('Could not connect: ' + e.message + '.' + hint));
   }
 }
-function lost() { link = null; cur = null; for (const k of Object.keys(st)) delete st[k]; st.at = 0; gpsInfo = null; radioCnt = null; prevMissed = null; setMode('?'); }
+function lost() { fwLost(); link = null; cur = null; for (const k of Object.keys(st)) delete st[k]; st.at = 0; gpsInfo = null; radioCnt = null; prevMissed = null; setMode('?'); }
 async function useLink(l) {
   l.onLost = () => { addLog('page: connection lost', 'e'); lost(); };
   await l.open(onData);
   link = l; setMode('?');
   addLog(`page: connected (${l.name})`, 'x');
+  fwShow();
   await sleep(300);
   await sendRaw('\r');                             // reprints the prompt, which tells the mode
   await sleep(400);

@@ -4,7 +4,7 @@
 # Run from anywhere: test/host/check_boards.sh
 cd "$(dirname "$0")/../.." || exit 1
 fail=0
-for b in "-DBOARD_HELTEC_V3" "-DBOARD_LORA32_V21" "-DBOARD_TBEAM" "-DBOARD_TBEAM -DTBEAM_SX1262" \
+for b in "-DBOARD_HELTEC_V3" "-DBOARD_LORA32_V21" "-DBOARD_TBEAM" "-DBOARD_TBEAM -DTBEAM_SX1262" "-DBOARD_TBEAM_SUPREME" \
          "-DBOARD_E22_ESP32" "-DBOARD_XIAO_S3_WIO" "-DBOARD_XIAO_S3_WIO -DXIAO_VOICE" "-DBOARD_HELTEC_V2"; do
   out=$(for f in src/*.cpp; do g++ -fsyntax-only -std=gnu++17 -Wall -DARDUINO $b -Itest/host/stubs -Iinclude -Isrc "$f" 2>&1; done | grep -E 'error|warning')
   if [ -n "$out" ]; then echo "$out"; fail=1; fi

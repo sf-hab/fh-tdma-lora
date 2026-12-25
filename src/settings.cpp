@@ -88,6 +88,17 @@ const char* pinUse(int p) {
   if (p == 0 || p == 3 || p == 45 || p == 46) return "a boot strapping pin";
   if (p >= 26 && p <= 37) return "flash/PSRAM";
   if (p > 48 || (p >= 22 && p <= 25)) return "not a usable GPIO";
+#elif defined(BOARD_TBEAM_SUPREME)
+  if (p == PIN_GPS_WAKE) return "GPS wake";
+  if (p == PIN_PMU_SDA || p == PIN_PMU_SCL || p == 40) return "power chip and RTC";
+  if (p == 19 || p == 20) return "native USB (the terminal)";
+  if (p == 0) return "the BOOT button";
+  if (p == 14) return "RTC interrupt";
+  if (p == 33 || p == 34) return "IMU";
+  if (p == 35 || p == 36 || p == 37 || p == 47) return "SD card";
+  if (p == 3 || p == 45 || p == 46) return "a boot strapping pin";
+  if (p >= 26 && p <= 32) return "flash/PSRAM";
+  if (p > 48 || (p >= 22 && p <= 25)) return "not a usable GPIO";
 #elif defined(BOARD_HELTEC_V3)
   if (p == 43 || p == 44) return "USB serial (the terminal)";
   if (p == 0) return "PRG button";
