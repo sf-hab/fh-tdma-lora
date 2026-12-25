@@ -87,6 +87,8 @@ set lightsleep on|off with powersave: ESP32 light sleep in those slots; not in t
                      gps; waits 2 min after boot or typing [off]
 set ble on|off       Bluetooth LE terminal as FH-<mycall> for the phone page or a BLE serial
                      app; no pairing PIN; reboot to apply [off]
+update               firmware update over Bluetooth: version, board type, key, last result
+update abort         stop an update that is being received (docs/firmware-update.md)
 reboot
 ```
 

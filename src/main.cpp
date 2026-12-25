@@ -22,6 +22,7 @@
 #include "survey.h"
 #include "timebase.h"
 #include "timesrc.h"
+#include "update.h"
 #include "wdt.h"
 
 // Boot trace: each step prints before it runs, so a hang shows where it stopped.
@@ -65,9 +66,12 @@ void setup() {
   }
   wdt::begin();
   step("radio");
-  if (!radio::begin()) {
+  bool radioOk = radio::begin();
+  if (!radioOk) {
     Serial.print("Radio not found. Check the board type and LoRa pins in include/config.h.\r\n");
   }
+  // After a Bluetooth firmware update: the new firmware is on trial (update.h).
+  update::begin(radioOk);
   step("app");
   app::begin();
   bridge::begin();
@@ -98,6 +102,7 @@ void loop() {
   apc::loop();
   terminal::loop();
   ble::loop();
+  update::loop();
   survey::loop();
   display::loop();
   audio::loop();
