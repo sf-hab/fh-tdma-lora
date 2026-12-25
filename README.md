@@ -29,6 +29,7 @@ Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 
 | Page | What's there |
 |------|--------------|
+| [Quick start](docs/quick-start.md) | New here? Boards in hand to a working net with texts going through, one page |
 | [Setup utility](docs/setup-utility.md) | Windows and Linux: flash a board and set its net, call sign, band and GPS pins in one window |
 | [Linux and Raspberry Pi](docs/linux.md) | The `dialout` group, `send_all.sh`, `log_all.sh`, `boards.sh`, `upload_all.sh`, with the Pi bridge |
 | [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 audio and PTT (with the V2 pin-card labels), E22 module, slot pulse |
@@ -42,6 +43,10 @@ Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 | [Pi bridge](https://github.com/sf-hab/fhtdma-pi) (separate repo) | Raspberry Pi at a high site joining nets: `@CALL` and `@ALL` across nets, Pi-to-Pi over Ethernet, link page in a browser |
 
 ## Quick start
+
+New to the project? Follow [docs/quick-start.md](docs/quick-start.md) instead: the same steps
+with the setup utility, one at a time, and what to check. The list below is the short version
+for people who know the commands.
 
 1. **Flash** every board: the [setup utility](docs/setup-utility.md) (Windows or Linux)
    flashes and sets up one board at a time and does steps 2 and 3 as well. On Linux, first
