@@ -48,8 +48,8 @@ At boot it prints `boot: pmu AXP2101`. Then set it up like any node (`set call`,
 and `set time auto` is already the default). `gps` should show data within a few seconds and
 PPS once it has a fix. The board has no user LED, no slot timing pulse and no voice.
 
-Tested on one 915 MHz Supreme: the power chip, radio, OLED and GPS data work and it joins a
-net of Heltecs. PPS has not been checked yet (no fix indoors).
+Tested on one 915 MHz Supreme: the power chip, radio, OLED, GPS fix and PPS work, and it
+joins a net of Heltecs.
 
 ## Seeed XIAO ESP32-S3 + Wio-SX1262
 
