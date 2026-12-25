@@ -267,3 +267,5 @@
 #define PKT_MAX_LEN    (PKT_HEADER_LEN + PKT_PAYLOAD_MAX)   // 57 bytes
 
 #define FW_VERSION     "0.36.0"
+// The phone terminal page, printed at boot and under `help`.
+#define PHONE_URL      "https://sf-hab.github.io/fhtdma-web/"

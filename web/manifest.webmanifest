@@ -1,0 +1,15 @@
+{
+  "name": "FH-TDMA phone terminal",
+  "short_name": "FH-TDMA",
+  "description": "Run an FH-TDMA LoRa node from a phone over USB or Bluetooth.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#e4002b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

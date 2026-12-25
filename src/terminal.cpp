@@ -178,6 +178,7 @@ static void help(const char* group) {
   Term.print("Commands (help <group> for one group: network, radio, messaging, gps, diagnostics):\r\n");
   for (const G& g : groups) Term.print(g.text);
   Term.print("Settings are saved automatically.\r\n");
+  Term.print("Phone page (USB or Bluetooth): " PHONE_URL "\r\n");
 }
 
 // Whole-string integer parse: "8x" or "abc" are rejected instead of read as 8 or 0.

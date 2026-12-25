@@ -6,6 +6,10 @@
 <title>FH-TDMA phone terminal</title>
 <meta name="claude:search" content="A phone terminal for an FH-TDMA LoRa node connected by USB cable or Bluetooth. A coloured net status bar shows sync quality and the time source, a health dashboard lists every node with online or offline state, link quality, battery and temperature, and a node detail screen shows RSSI, SNR and delivery. An operator mode hides technical commands; technician mode groups them as Network, Radio, Messaging, GPS and tracking, Diagnostics. Texts, map and a saved log as before.">
 <meta name="theme-color" content="#e4002b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 /* VOICE: a bench and field tool, plain and quick to hit with a thumb
    IDEA: the front panel of a handheld radio: one status band, big keys, a narrow paper log
@@ -1633,6 +1637,10 @@ else if (!navigator.usb && !navigator.serial && !navigator.bluetooth) showErr(wi
 autoRef();
 setMode('?');
 drawModes();
+}
+// Installable, and usable with no signal: sw.js keeps a copy of the page.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
