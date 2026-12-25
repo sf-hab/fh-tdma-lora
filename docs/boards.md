@@ -41,11 +41,15 @@ Pins: [Wiring, T-Beam Supreme](wiring.md#lilygo-t-beam-supreme-915-mhz) (nothing
 The terminal is the S3's own USB port, like the XIAO. Flash it with
 `pio run -e tbeam_supreme -t upload`. `upload_all` takes any native-USB board for a XIAO,
 so give the Supreme a line in `boards.txt` (`COM14 tbeam_supreme`). If the upload doesn't
-start, hold BOOT, press and release RST, let go of BOOT, and upload again.
+start, hold BOOT, press and release RST, let go of BOOT, and upload again. After an upload
+started that way, the board stays in the bootloader: press RST once to start the firmware.
 
 At boot it prints `boot: pmu AXP2101`. Then set it up like any node (`set call`, `set name`,
 and `set time auto` is already the default). `gps` should show data within a few seconds and
 PPS once it has a fix. The board has no user LED, no slot timing pulse and no voice.
+
+Tested on one 915 MHz Supreme: the power chip, radio, OLED and GPS data work and it joins a
+net of Heltecs. PPS has not been checked yet (no fix indoors).
 
 ## Seeed XIAO ESP32-S3 + Wio-SX1262
 
