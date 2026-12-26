@@ -7,6 +7,13 @@
 #include "radio.h"
 #include "settings.h"
 #include "timebase.h"
+#ifdef ARDUINO_ARCH_NRF52
+// RAK boards: no OLED on these builds (a RAK1921 could be added later).
+namespace display {
+void begin() {}
+void loop() {}
+}  // namespace display
+#else
 #ifdef OLED_SH1106
 #include <SH1106Wire.h>  // T-Beam Supreme: SH1106 controller, same drawing calls
 typedef SH1106Wire OledWire;
@@ -89,3 +96,4 @@ void loop() {
 }
 
 }  // namespace display
+#endif  // !ARDUINO_ARCH_NRF52

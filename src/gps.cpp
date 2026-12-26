@@ -6,13 +6,17 @@
 #include "nmeaburst.h"
 #include "terminal.h"
 #include <TinyGPSPlus.h>
-#include <esp_timer.h>
+#include "plat.h"
 #include <stdint.h>
 
 namespace gps {
 
 static TinyGPSPlus s_gps;
+#if PLAT_ESP32
 static HardwareSerial& s_uart = Serial2;
+#else
+static Uart& s_uart = Serial1;  // nRF52840: UART1, on any pins
+#endif
 
 static volatile int64_t s_ppsLocalUs = 0;
 static volatile uint32_t s_ppsCount = 0;
@@ -55,7 +59,17 @@ static int64_t daysFromCivil(int y, unsigned m, unsigned d) {
 }
 
 void begin() {
+#if PLAT_ESP32
   s_uart.begin(GPS_BAUD, SERIAL_8N1, g_settings.gpsRx, g_settings.gpsTx);
+#else
+#ifdef PIN_3V3S_EN
+  pinMode(PIN_3V3S_EN, OUTPUT);  // RAK: sensor slots' 3V3_S supply (powers the GPS)
+  digitalWrite(PIN_3V3S_EN, HIGH);
+#endif
+  // The UART needs a TX pin; with none set, the board's default GPS TX pin is used.
+  s_uart.setPins((uint8_t)g_settings.gpsRx, (uint8_t)(g_settings.gpsTx >= 0 ? g_settings.gpsTx : PIN_GPS_TX));
+  s_uart.begin(GPS_BAUD);
+#endif
   if (g_settings.gpsPps >= 0) {
     pinMode(g_settings.gpsPps, INPUT);
     attachInterrupt(digitalPinToInterrupt(g_settings.gpsPps), onPps, RISING);

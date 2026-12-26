@@ -7,7 +7,7 @@
 #include "radio.h"
 #include "settings.h"
 #include "terminal.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "boardid.h"
 #include "timebase.h"
 #include "timesrc.h"

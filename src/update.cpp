@@ -1,9 +1,10 @@
+#ifndef ARDUINO_ARCH_NRF52  // ESP32 only; the nRF52840 version is in update_nrf52.cpp
 #include "update.h"
 #include <Preferences.h>
 #include <esp_ota_ops.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/message_buffer.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "boardid.h"
 #include "config.h"
 #include "fwfile.h"
@@ -379,3 +380,4 @@ void printStatus(Print& out) {
 }
 
 }  // namespace update
+#endif  // !ARDUINO_ARCH_NRF52

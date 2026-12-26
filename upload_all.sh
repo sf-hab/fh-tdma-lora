@@ -5,11 +5,12 @@
 #   ./upload_all.sh                       every board found, each with its build
 #   ./upload_all.sh -e lora32_v21         build for USB-serial boards (default heltec_v3)
 #   ./upload_all.sh -x xiao_s3_wio        build for native-USB XIAO boards (default xiao_s3_wio_voice)
+#   ./upload_all.sh -r rak3401_1w         build for RAK WisBlock boards (default rak4631)
 #   ./upload_all.sh -p /dev/ttyUSB0 -p /dev/ttyUSB2    only these ports
 #   ./upload_all.sh -1                    flash one board at a time instead of all at once
 #
 # Boards are found by USB chip: CP210x / CH9102 / CH340 (Heltec, LilyGO, T-Beam) get -e,
-# the ESP32-S3's own USB (XIAO) gets -x. boards.txt next to this script overrides that:
+# the ESP32-S3's own USB (XIAO) gets -x, a RAK WisBlock (nRF52840) gets -r. boards.txt next to this script overrides that:
 # one "<port> <env>" per line, the port as /dev/ttyUSBn or its /dev/serial/by-id/ name.
 #
 # If fhbridge.service is running it is stopped for the flash (it holds one of the ports)
@@ -22,15 +23,17 @@ cd "$(dirname "$0")" || exit 1
 
 ENV=heltec_v3
 XIAO_ENV=xiao_s3_wio_voice
+RAK_ENV=rak4631
 PORTS=()
 PARALLEL=1
-while getopts "e:x:p:1h" o; do
+while getopts "e:x:r:p:1h" o; do
   case $o in
     e) ENV=$OPTARG ;;
     x) XIAO_ENV=$OPTARG ;;
+    r) RAK_ENV=$OPTARG ;;
     p) PORTS+=("$OPTARG") ;;
     1) PARALLEL=0 ;;
-    *) sed -n '2,19p' "$0"; exit 1 ;;
+    *) sed -n '2,20p' "$0"; exit 1 ;;
   esac
 done
 
@@ -66,7 +69,7 @@ if [ ${#PORTS[@]} -eq 0 ]; then
   for dev in /dev/ttyUSB* /dev/ttyACM*; do
     [ -e "$dev" ] || continue
     case $(chip_of "$dev") in
-      10c4:ea60|1a86:55d4|1a86:7523|303a:*) PORTS+=("$dev") ;;
+      10c4:ea60|1a86:55d4|1a86:7523|303a:*|239a:*) PORTS+=("$dev") ;;
       *) [ -n "${MAP[$dev]:-}" ] && PORTS+=("$dev") ;;
     esac
   done
@@ -84,6 +87,7 @@ for p in "${PORTS[@]}"; do
   real=$(readlink -f "$p")
   if [ -n "${MAP[$real]:-}" ]; then e=${MAP[$real]}
   elif [[ $(chip_of "$real") == 303a:* ]]; then e=$XIAO_ENV
+  elif [[ $(chip_of "$real") == 239a:* ]]; then e=$RAK_ENV
   else e=$ENV; fi
   ENV_OF[$real]=$e
   printf "  %-14s %s\n" "$real" "$e"

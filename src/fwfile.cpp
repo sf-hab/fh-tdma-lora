@@ -1,3 +1,4 @@
+#ifndef ARDUINO_ARCH_NRF52  // ESP32 only; the nRF52840 version is in update_nrf52.cpp
 #include "fwfile.h"
 #include <string.h>
 #include <stdlib.h>
@@ -95,3 +96,4 @@ void Sha256::update(const uint8_t* p, size_t n) { SHA_UPDATE((mbedtls_sha256_con
 void Sha256::finish(uint8_t out[32]) { SHA_FINISH((mbedtls_sha256_context*)ctx_, out); }
 
 }  // namespace fwfile
+#endif  // !ARDUINO_ARCH_NRF52
