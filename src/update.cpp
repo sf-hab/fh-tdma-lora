@@ -4,7 +4,7 @@
 #include <esp_ota_ops.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/message_buffer.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "boardid.h"
 #include "config.h"
 #include "fwfile.h"

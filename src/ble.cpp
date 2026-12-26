@@ -1,5 +1,5 @@
 #ifndef ARDUINO_ARCH_NRF52  // ESP32 only; the nRF52840 version is in ble_nrf52.cpp
-#include "ble.h"
+#include "bleterm.h"
 #include "settings.h"
 #include "update.h"
 #include <NimBLEDevice.h>

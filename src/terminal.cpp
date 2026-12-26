@@ -1,6 +1,6 @@
 #include "terminal.h"
 #include "bridge.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "update.h"
 #include "app.h"
 #include "audio.h"

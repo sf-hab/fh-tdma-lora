@@ -14,7 +14,7 @@
 #include "pos.h"
 #include "msg.h"
 #include "bridge.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "apc.h"
 #include "radio.h"
 #include "settings.h"

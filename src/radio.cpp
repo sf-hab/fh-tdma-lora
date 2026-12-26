@@ -17,7 +17,7 @@
 #include <freertos/task.h>
 #endif
 #include "terminal.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "wdt.h"
 #if PLAT_ESP32
 #include <esp_sleep.h>

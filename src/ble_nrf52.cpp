@@ -4,7 +4,7 @@
 // No firmware update service: updating over Bluetooth is ESP32 only so far.
 #include "plat.h"
 #ifdef ARDUINO_ARCH_NRF52
-#include "ble.h"
+#include "bleterm.h"
 #include "settings.h"
 #include <bluefruit.h>
 #include <stream_buffer.h>
