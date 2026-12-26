@@ -79,6 +79,9 @@ static void onRx(const uint8_t* data, size_t len, const radio::RxInfo& info) {
   }
   s_rxByType[pktTypeIndex(h.type)]++;
   links::onHeard(h.src, info.rssi, info.snr);
+  if (info.slot >= 0 && timeIsShared())
+    net::noteRxTime(timebase::toNetwork(info.rxDoneLocalUs) -
+                    (info.slot * (int64_t)SLOT_US + GUARD_US / 2 + (int64_t)radio::airtimeUs(len)));
   net::onPacket(h.type, h.src, p, plen, info.slot, info.rssi);
   uint8_t me = net::myAddr();
   // Only meaningful once addresses are real: static slots, or joined to a managed net.

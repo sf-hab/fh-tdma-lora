@@ -164,8 +164,8 @@ int main() {
   g_simVerbose = getenv("SIM_QUIET") == nullptr;
 
   printf("== 1. Four nodes power up, first one starts the net\n");
-  alive[0] = true; runUntil(5);
-  alive[1] = true; runUntil(10);
+  alive[0] = true; runUntil(45);  // 20 s listening and up to 19 s claim wait
+  alive[1] = true; runUntil(50);
   alive[2] = true; alive[3] = true; runUntil(70);
   checkNet("4 nodes", {0, 1, 2, 3}, 0);
 
