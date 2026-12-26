@@ -58,6 +58,9 @@ void printFixed(Print& out);
 // --- Status ---
 Role role();
 int memberCount();  // other active nodes in our directory
+// Our net's size as its manager's beacons give it: slot map chunks (4 positions
+// each). Two nets meeting: the bigger one wins (then the lower ID).
+uint8_t sizeChunks();
 const char* roleName(Role r);
 uint8_t myAddr();         // short address used as packet source (ADDR_NONE until joined)
 uint16_t currentN();

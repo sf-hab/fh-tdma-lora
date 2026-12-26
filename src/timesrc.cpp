@@ -77,6 +77,17 @@ static uint32_t s_steps = 0;
 static uint32_t myId() { return net::permId(); }
 static uint8_t myKind() { return s_st == St::Gps ? KIND_GPS : KIND_FREE; }
 static bool better(uint8_t k1, uint32_t i1, uint8_t k2, uint32_t i2) { return k1 < k2 || (k1 == k2 && i1 < i2); }
+// Another net's source against ours (scouting): the bigger net first, as
+// net.cpp picks between two managers, so the two never pull opposite ways and
+// a lone board coming back doesn't take its members from a big net one by one.
+// Sizes in slot map chunks; 0 = not known (an older node): kind and ID only.
+static bool otherNetBetter(uint8_t s1, uint8_t k1, uint32_t i1, uint8_t s2, uint8_t k2, uint32_t i2, bool sizeFirst) {
+  if (sizeFirst && s1 && s2 && s1 != s2) return s1 > s2;
+  if (k1 != k2) return k1 < k2;
+  if (s1 && s2 && s1 != s2) return s1 > s2;
+  return i1 < i2;
+}
+static uint8_t theirSize(const uint8_t* p, size_t plen) { return plen >= PAYLOAD_LEN ? p[21] : 0; }
 static bool pps() { return timebase::ppsFresh() && !g_settings.powerSave; }  // power save: GPS too irregular for time
 static const char* kindName(uint8_t k) { return k == KIND_GPS ? "GPS" : "free-running"; }
 static bool ago(uint32_t t, uint32_t ms) { return t && millis() - t < ms; }
@@ -197,7 +208,7 @@ static void finishHandover() {
 // yet; that one is ahead. If it's us, take the seconds off and rejoin.
 static void follow(uint8_t kind, uint32_t id, uint8_t addr, int64_t remote, int64_t rxLocal, const char* why);
 static uint32_t netGpsSource();
-static void gpsSecondsCheck(int64_t remote, int64_t rxLocal, uint8_t addr, uint32_t id) {
+static void gpsSecondsCheck(int64_t remote, int64_t rxLocal, uint8_t addr, uint32_t id, uint8_t theirChunks = 0) {
   int64_t err = remote - timebase::toNetwork(rxLocal);  // their time minus ours
   int64_t a = err < 0 ? -err : err;
   if (a < 500000) return;
@@ -223,7 +234,9 @@ static void gpsSecondsCheck(int64_t remote, int64_t rxLocal, uint8_t addr, uint3
     // source (lower ID) wins.
     // The other side follows its beacons instead of its own GPS (no seconds
     // taken off), and goes back to its own GPS once that agrees.
-    if (better(KIND_GPS, id, KIND_GPS, netGpsSource())) {
+    // Another net (scouting, theirChunks known): the bigger net wins first.
+    uint8_t ours = theirChunks ? net::sizeChunks() : 0;
+    if (otherNetBetter(theirChunks, KIND_GPS, id, ours, KIND_GPS, netGpsSource(), false)) {
       terminal::printAsync("* %s's GPS time is %c1 s from ours: following its time (lower ID)",
                            addr == 0xFF ? "Time source" : net::nodeLabel(addr), err < 0 ? '-' : '+');
       s_merges++;
@@ -233,7 +246,7 @@ static void gpsSecondsCheck(int64_t remote, int64_t rxLocal, uint8_t addr, uint3
     static uint32_t saidMs = 0;
     if (!saidMs || (int32_t)(now - saidMs) > 300000) {
       saidMs = now ? now : 1;
-      terminal::printAsync("* %s's GPS time is %c1 s from ours: it follows us (higher ID)",
+      terminal::printAsync("* %s's GPS time is %c1 s from ours: it follows us (smaller net or higher ID)",
                            addr == 0xFF ? "Time source" : net::nodeLabel(addr), err < 0 ? '-' : '+');
     }
     return;
@@ -465,7 +478,7 @@ void onBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLocal) {
   uint8_t kind = p[8] == KIND_GPS ? KIND_GPS : KIND_FREE;
   uint32_t id = (uint32_t)p[9] | (uint32_t)p[10] << 8 | (uint32_t)p[11] << 16 | (uint32_t)p[12] << 24;
   if (id == myId()) return;
-  int64_t remote = getI64(p) + (plen >= PAYLOAD_LEN ? getI64(p + 13) : 0);
+  int64_t remote = getI64(p) + (plen >= PAYLOAD_LEN_OLD ? getI64(p + 13) : 0);
   uint32_t now = millis() ? millis() : 1;
   switch (s_st) {
     case St::Listen:
@@ -486,7 +499,7 @@ void onBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLocal) {
       break;  // a free-running source gives way to us
     case St::Free:
       if (moving()) break;  // a handover is under way
-      if (plen >= PAYLOAD_LEN && getI64(p + 13) != 0 && better(kind, id, KIND_FREE, myId())) {
+      if (plen >= PAYLOAD_LEN_OLD && getI64(p + 13) != 0 && better(kind, id, KIND_FREE, myId())) {
         // A handover to a better source (a GPS node, or another net found by
         // scouting). Nodes that can't hear it still follow us, so pass it on in
         // our next time beacons before stepping ourselves.
@@ -549,6 +562,7 @@ size_t buildPayload(uint8_t* p, bool handover) {
     putI64(p + 13, s_relayDelta);
     if (--s_relayLeft == 0) s_relayDone = true;
   }
+  p[21] = net::sizeChunks();
   return PAYLOAD_LEN;
 }
 
@@ -586,7 +600,7 @@ void onScoutBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLoc
   if (g_settings.timeMode != TimeMode::Auto || plen < 13 || moving()) return;
   uint8_t kind = p[8] == KIND_GPS ? KIND_GPS : KIND_FREE;
   uint32_t id = (uint32_t)p[9] | (uint32_t)p[10] << 8 | (uint32_t)p[11] << 16 | (uint32_t)p[12] << 24;
-  int64_t remote = getI64(p) + (plen >= PAYLOAD_LEN ? getI64(p + 13) : 0);
+  int64_t remote = getI64(p) + (plen >= PAYLOAD_LEN_OLD ? getI64(p + 13) : 0);
   int64_t d = remote - timebase::toNetwork(rxLocal);
   if (id != myId()) scoutReport(id, kind, d);
   if (id == myId()) return;
@@ -609,7 +623,10 @@ void onScoutBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLoc
     // On our own GPS, quiet: the net follows the best GPS we hear on it.
     else if (s_st == St::Gps && ago(s_netGpsMs, LOST_MS + SCOUT_MS)) { ourKind = KIND_GPS; ourId = s_netGpsId; }
     else return;
-    if (id == ourId || !better(kind, id, ourKind, ourId)) return;
+    // Same time: the nets merge slot by slot, so the bigger one wins whatever
+    // its time source (a big free-running net takes in a small GPS one, and
+    // its source takes over the GPS time in-net); then GPS, then lower ID.
+    if (id == ourId || !otherNetBetter(theirSize(p, plen), kind, id, net::sizeChunks(), ourKind, ourId, true)) return;
     if (net::leaveForOtherNet()) {
       s_merges++;
       terminal::printAsync("* Found another net on this call with the same time (time source ID %08lX, %s): joining it",
@@ -618,7 +635,7 @@ void onScoutBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLoc
     return;
   }
   if (s_st == St::Gps) {
-    if (kind == KIND_GPS && id != netGpsSource()) gpsSecondsCheck(remote, rxLocal, 0xFF, id);
+    if (kind == KIND_GPS && id != netGpsSource()) gpsSecondsCheck(remote, rxLocal, 0xFF, id, theirSize(p, plen));
     return;
   }
   uint8_t ourKind;
@@ -635,11 +652,13 @@ void onScoutBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLoc
     int64_t k = (a + 500000) / 1000000, resid = a - k * 1000000;
     if (kind != KIND_GPS || k < 1 || k > 30 || resid > 20000 || resid < -20000) return;
     if (k == 1) {
-      if (!better(kind, id, ourKind, ourId)) return;
+      if (!otherNetBetter(theirSize(p, plen), kind, id, net::sizeChunks(), ourKind, ourId, false)) return;
     } else if (d > 0 || k < LEAP_MIN_S) {
       return;
     }
-  } else if (!better(kind, id, ourKind, ourId)) {
+  } else if (!otherNetBetter(theirSize(p, plen), kind, id, net::sizeChunks(), ourKind, ourId, false)) {
+    // Other time: GPS wins whatever the size (the whole net steps to it
+    // together), then the bigger net, then the lower ID.
     return;
   }
   s_relayKind = kind;

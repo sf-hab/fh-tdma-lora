@@ -80,8 +80,12 @@ time is from this net's (`* Scout heard time source ...`).
 Two nets can also end up on exactly the same time (both on GPS) and still stay apart:
 each manager builds its own hop set, so most of the time the two nets are on different
 channels, and both managers beacon in the same slot, so they rarely hear each other. A
-scout that hears a better time source (GPS before free-running, then the lower ID) with
-the same time as its own net leaves its net and joins that one
+scout that hears another net's time source with the same time as its own net leaves
+its net and joins that one if that net is bigger (time beacons carry the net's size),
+or as big and its source is better (GPS before free-running, then the lower ID), as
+managers decide between nets. A board on its own, or a small net, so never pulls
+members out of a big net. On different time, GPS still wins whatever the size: the
+whole net steps to it together
 (`* Found another net on this call with the same time ...`). For two minutes it ignores
 the managers of the net it left, then goes back to normal if it found nothing. Members
 move one at a time as they scout; once a manager is left alone, it scouts every few
@@ -119,8 +123,7 @@ until the line is next seen idle (`gps` counts these stalls). `gps trace` prints
 sentence arrives against the pulses for 3 s. A board whose GPS is
 exactly 1 s from its net's GPS time counts its seconds again (`* ... counting this GPS's
 seconds again`), at most every 2 to 3 minutes. If two GPS nets are still 1 s apart after
-that, the better source (lower ID)
-wins: the other side follows its beacons instead of its own GPS and takes no seconds off
+that, the bigger net wins, then the better source (lower ID): the other side follows its beacons instead of its own GPS and takes no seconds off
 (`* ...'s GPS time is -1 s from ours: following its time`). A board on its own GPS whose
 time jumps anyway starts over on the new time (`* Time step (this node's GPS time
 jumped)`), so it doesn't carry on with its old address on another schedule.

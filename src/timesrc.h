@@ -34,10 +34,13 @@
 // the whole net steps to that net's time and joins it.
 //
 // Beacon payload: int64 time stamp (filled in at TX), kind, permanent ID (4),
-// int64 offset to add to the stamp (UTC minus net time in a GPS handover, else 0).
+// int64 offset to add to the stamp (UTC minus net time in a GPS handover, else 0),
+// then (0.36+) the sender's net size in slot map chunks (net::sizeChunks(); 0 =
+// not known). Older nodes read the first 21 bytes only.
 namespace timesrc {
 
-static const size_t PAYLOAD_LEN = 21;
+static const size_t PAYLOAD_LEN = 22;
+static const size_t PAYLOAD_LEN_OLD = 21;
 
 void begin();
 void loop();
