@@ -29,6 +29,7 @@ built into most boards; their pins are listed for reference only.
 | Seeed XIAO ESP32-S3 + Wio-SX1262 (`xiao_s3_wio`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | none: the radio is on the kit |
 | Seeed XIAO ESP32-S3 + Wio-SX1262, voice (`xiao_s3_wio_voice`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | INMP441 mic, MAX98357A amp, PTT on D1-D5 (below) |
 | Ebyte E22-400M22S + ESP32 DevKitC (`e22_400m_esp32`) | GPIO16 | GPIO17 | GPIO4 | the whole E22 module (below) |
+| RAK WisBlock RAK4631 or 1 W kit (`rak4631`, `rak3401_1w`) | slot A (P0.15) | slot A (P0.16) | slot A (P0.17) | none: plug the GPS module into sensor slot A |
 
 "ESP32 → GPS RX" is only needed for GPS power save (`set powersave on`); time and
 position work without it. PPS is needed for `set time gps`.
@@ -208,6 +209,24 @@ a special eFuse set, so a PTT button there is safe; just don't hold PTT while pl
 The terminal is the XIAO's own USB-C port (GPIO19/20). Built in (kit): LoRa SCK 7 (D8),
 MISO 8 (D9), MOSI 9 (D10), NSS 41, RST 42, BUSY 40, DIO1 39, RX enable 38, DIO2 drives
 the TX switch, TCXO 1.8 V; LED 21 (on when low). The Wio-SX1262 covers 862-930 MHz only.
+
+## RAK WisBlock: RAK4631 and the RAK 1 W kit (915 MHz)
+
+Nothing to wire: plug the GPS module (RAK12501 L76K or RAK1910) into sensor slot A of the
+RAK19007/19003 base, next to the core, and the 1 W kit's RAK13302 into the IO slot. Fit the
+915 MHz antenna before powering it. Pin numbers are the nRF52840's: P0.n = n, P1.n = 32 + n.
+
+| Function | RAK4631 | RAK 1 W kit (RAK3401 + RAK13302) |
+|---|---|---|
+| GPS TX → nRF / nRF → GPS RX / PPS (slot A) | 15 / 16 / 17 | 15 / 16 / 17 |
+| Slot 3V3_S supply on (WB_IO2, held high) | 34 | 34 |
+| LoRa SCK / MISO / MOSI / CS / RST | 43 / 45 / 44 / 42 / 38 | 3 / 29 / 30 / 26 / 4 |
+| LoRa DIO1 / BUSY (SX1262, TCXO 1.8 V, DIO2 drives the RF switch) | 47 / 46 | 10 / 9 |
+| LoRa power on (held high) | 37 | 21 (WB_IO3, also the amplifier) |
+| LED | 35 (green) | 35 (green) |
+
+The terminal is the nRF52840's own USB port. See [Other boards](boards.md#rak-wisblock-rak4631-rak-1-w-kit)
+for flashing and the 1 W kit's power settings.
 
 ## Ebyte E22-400M22S on an ESP32 DevKitC (70 cm only)
 

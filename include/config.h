@@ -1,4 +1,7 @@
 #pragma once
+#ifdef ARDUINO
+#include "plat.h"  // processor layer: ESP32 or nRF52840
+#endif
 // Board pins and radio defaults. Check the pins against your board revision.
 
 #if defined(BOARD_HELTEC_V3)
@@ -184,6 +187,53 @@
 #define PIN_OLED_SCL   22
 #define PIN_OLED_RST   -1
 #define PIN_VEXT       -1
+#elif defined(BOARD_RAK4631) || defined(BOARD_RAK3401_1W)
+// ---- RAK WisBlock (nRF52840): RAK4631/RAK4630 core, or the 1 W kit (RAK3401 core +
+// RAK13302 SX1262 + SKY66122 amplifier in the IO slot), on a RAK19007/19003 base ----
+// Pin numbers are the nRF52840's (P0.n = n, P1.n = 32 + n), as RAK's WB_IO names map them.
+// The terminal is the nRF52840's native USB. No OLED on these builds.
+#define RADIO_SX1262
+#if defined(BOARD_RAK4631)
+// The SX1262 inside the RAK4630 module.
+#define PIN_LORA_SCK   43
+#define PIN_LORA_MISO  45
+#define PIN_LORA_MOSI  44
+#define PIN_LORA_CS    42
+#define PIN_LORA_RST   38
+#define PIN_LORA_BUSY  46
+#define PIN_LORA_DIO1  47
+#define PIN_LORA_PWR   37           // high powers the radio (antenna switch supply)
+#else
+// RAK13302 in the IO slot, on the IO slot's SPI (WB_SPI) and WB_IO3..6.
+#define PIN_LORA_SCK   3
+#define PIN_LORA_MISO  29
+#define PIN_LORA_MOSI  30
+#define PIN_LORA_CS    26
+#define PIN_LORA_RST   4            // WB_IO4
+#define PIN_LORA_BUSY  9            // WB_IO5 (an NFC pin, used as GPIO)
+#define PIN_LORA_DIO1  10           // WB_IO6 (an NFC pin, used as GPIO)
+#define PIN_LORA_PWR   21           // WB_IO3: high powers the module and its amplifier
+// The SKY66122 adds about 8 dB: RAK's table gives 9 dBm out at radio setting 1 and
+// 30 dBm at 22. `set power` is the power at the antenna socket; the radio is set
+// LORA_PA_GAIN_DB lower. Below 9 dBm RAK publishes nothing: check a meter.
+#define LORA_PA_GAIN_DB 8
+#endif
+#define LORA_DIO2_RF_SWITCH
+#define LORA_TCXO_V    1.8f
+#define PIN_LED        35           // green LED on the base board
+// GPS in sensor slot A (RAK12501 L76K or RAK1910): its TX -> UART1 RX (P0.15),
+// UART1 TX (P0.16) -> its RX, PPS -> WB_IO1 (P0.17). WB_IO2 (P0.34) switches the
+// slots' 3V3_S supply and must stay high. Slots C/D or a GPS elsewhere: `set gps`.
+#define PIN_GPS_RX     15
+#define PIN_GPS_TX     16
+#define PIN_GPS_PPS    17
+#define PIN_3V3S_EN    34
+#define PIN_SLOT_DEBUG -1
+#define PIN_OLED_SDA   -1
+#define PIN_OLED_SCL   -1
+#define PIN_OLED_RST   -1
+#define PIN_VEXT       -1
+#define PIN_SAFE_BTN   -1           // no user button on the base board: no safe mode
 #else
 // ---- LilyGO T3 LoRa32 V2.1_1.6 (ESP32 + SX1276) ----
 #define PIN_LORA_SCK   5
@@ -208,6 +258,9 @@
 #ifndef HAS_AUDIO
 #define HAS_AUDIO      0
 #endif
+#ifndef PIN_SAFE_BTN
+#define PIN_SAFE_BTN   0            // held low through reset: safe mode (PRG/BOOT button)
+#endif
 #ifdef LED_ACTIVE_LOW
 #define LED_ON  LOW
 #define LED_OFF HIGH
@@ -229,9 +282,13 @@
 #define LORA_SYNC_WORD     0x12     // private network sync word
 #define LORA_PREAMBLE      6
 #define LORA_POWER_DEFAULT 2        // dBm; keep low on a bench
+#ifndef LORA_PA_GAIN_DB
+#define LORA_PA_GAIN_DB    0        // external amplifier gain (RAK 1 W kit), dB
+#endif
 #ifdef RADIO_SX1262
-#define LORA_POWER_MIN     -9       // SX1262 range -9..+22 dBm
-#define LORA_POWER_MAX     22
+// SX1262 range -9..+22 dBm, plus an external amplifier's gain: `set power` is at the antenna.
+#define LORA_POWER_MIN     (-9 + LORA_PA_GAIN_DB)
+#define LORA_POWER_MAX     (22 + LORA_PA_GAIN_DB)
 #else
 #define LORA_POWER_MIN     2        // SX1276/78 PA_BOOST pin (all supported boards): 2..17 dBm
 #define LORA_POWER_MAX     17
@@ -266,6 +323,6 @@
 #define PKT_PAYLOAD_MAX 51
 #define PKT_MAX_LEN    (PKT_HEADER_LEN + PKT_PAYLOAD_MAX)   // 57 bytes
 
-#define FW_VERSION     "0.36.0"
+#define FW_VERSION     "0.37.0"
 // The phone terminal page, printed at boot and under `help`.
 #define PHONE_URL      "https://sf-hab.github.io/fhtdma-web/"

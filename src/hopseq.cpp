@@ -4,8 +4,12 @@
 #include <ctype.h>
 
 #ifdef ARDUINO
+#include "plat.h"
+#if PLAT_ESP32
 #include <freertos/FreeRTOS.h>
 #include <mbedtls/sha256.h>
+#endif
+#undef bit  // Arduino macro; hopseq has its own bit()
 #else
 #include "sha256_host.h"  // test builds only
 #endif

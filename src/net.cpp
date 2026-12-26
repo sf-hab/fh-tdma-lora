@@ -1182,7 +1182,11 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
 // Public
 
 void begin() {
+#ifdef ARDUINO_ARCH_NRF52
+  uint64_t mac = plat::chipId();
+#else
   uint64_t mac = ESP.getEfuseMac();
+#endif
   s_permId = (uint32_t)(mac >> 16) ^ (uint32_t)mac;  // fold all 48 bits into 32
   if (!s_permId) s_permId = 1;
   if (!g_settings.name[0]) snprintf(g_settings.name, sizeof(g_settings.name), "N-%04X", (unsigned)(s_permId & 0xFFFF));
