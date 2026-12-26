@@ -27,6 +27,10 @@ void begin();
 void loop();
 
 // Called from the main loop for every received packet of this net.
+// Before onPacket: how far (us, network time) the packet ended from where a
+// packet sent at its slot's start should have ended. Valid for the next
+// onPacket only; without it a check that needs it fails safe.
+void noteRxTime(int64_t errUs);
 void onPacket(uint8_t type, uint8_t src, const uint8_t* p, size_t plen, int64_t slot, float rssi);
 
 // --- Radio task interface (thread safe) ---

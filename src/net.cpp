@@ -237,6 +237,12 @@ static const int DIR_GAP_SLOTS = 8;  // at most one DIRECTORY per 8 slots while 
 static int64_t s_lastDirSlot = 0;
 // Manager: the free-position hint in its last beacon. Joining node: the hint heard.
 static uint8_t s_freeFrom = 0;
+// The packet being handled arrived within the guard time of where our clock
+// expects a packet of its slot (noteRxTime). A net on other time by whole
+// seconds can pass the slot arithmetic (1 s is 8.33 slots, 3 s is 25), not this.
+static int64_t s_rxErrUs = 0;
+static bool s_rxErrValid = false;
+static bool s_rxTimeOk = false;
 // Manager: when each address was freed, so it isn't handed to another node at
 // once. A node that missed being freed still uses it, and two nodes on one
 // address both keep it alive for good.
@@ -1220,9 +1226,10 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
         uint32_t now = millis();
         uint16_t ln = get16(p + B_N);
         // Alone (nobody joined us) and this is a bigger net on our time: its
-        // beacon lands on a whole frame from its S0. Step down now. Two hearings
-        // took minutes when our beacons were in the same slot as its manager's.
-        if (slot >= 0 && ln >= 2 && p[B_CHUNKS] >= 2 && ((uint32_t)slot - get32(p + B_S0)) % ln == 0) {
+        // beacon lands on a whole frame from its S0, and within the guard time
+        // of where our clock expects it. Step down now. Two hearings took
+        // minutes when our beacons were in the same slot as its manager's.
+        if (slot >= 0 && ln >= 2 && p[B_CHUNKS] >= 2 && s_rxTimeOk && ((uint32_t)slot - get32(p + B_S0)) % ln == 0) {
           bool alone = true;
           for (auto& e : s_dir)
             if (e.active && e.permId != s_permId) alone = false;
@@ -1603,7 +1610,14 @@ void loop() {
   }
 }
 
+void noteRxTime(int64_t errUs) {
+  s_rxErrUs = errUs;
+  s_rxErrValid = true;
+}
+
 void onPacket(uint8_t type, uint8_t src, const uint8_t* p, size_t plen, int64_t slot, float rssi) {
+  s_rxTimeOk = s_rxErrValid && s_rxErrUs > -(int64_t)GUARD_US && s_rxErrUs < (int64_t)GUARD_US;
+  s_rxErrValid = false;
   (void)rssi;
   if (s_role == Role::Static || s_role == Role::Off) return;
   switch (type) {

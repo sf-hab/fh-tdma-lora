@@ -40,6 +40,7 @@ static void apiInit(uint64_t mac, const char* name, uint16_t n) {
 }
 static int apiPlan(int64_t s, uint8_t* buf, size_t& len) { return (int)net::planSlot(s, buf, PKT_MAX_LEN, len); }
 static void apiRx(uint8_t type, uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
+  net::noteRxTime(0);  // the sim gives every board the same, perfect time
   net::onPacket(type, src, p, plen, slot, -50);
 }
 static int apiRole() { return (int)net::role(); }
