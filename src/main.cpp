@@ -32,6 +32,7 @@ static void step(const char* what) {
 }
 
 void setup() {
+  plat::begin();  // nRF52840: the microsecond clock; nothing on the ESP32
   Serial.begin(115200);
   delay(300);
   Serial.printf("\r\nFH-TDMA %s starting\r\nPhone page: " PHONE_URL "\r\n", FW_VERSION);
@@ -43,8 +44,11 @@ void setup() {
   // (identical beacon skips: two time sources never hear each other).
 
   // Safe mode: hold PRG (GPIO0) through reset to skip GPS and audio setup.
-  pinMode(0, INPUT_PULLUP);
-  bool safe = digitalRead(0) == LOW;
+  bool safe = false;
+  if (PIN_SAFE_BTN >= 0) {
+    pinMode(PIN_SAFE_BTN, INPUT_PULLUP);
+    safe = digitalRead(PIN_SAFE_BTN) == LOW;
+  }
   if (safe) Serial.print("SAFE MODE (PRG held): GPS and audio not started\r\n");
 
   step("pmu");
@@ -91,6 +95,7 @@ void setup() {
 }
 
 void loop() {
+  wdt::kickLoop();
   gps::loop();
   radio::loop();
   timesrc::loop();

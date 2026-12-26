@@ -2,8 +2,8 @@
 
 [Back to the README](../README.md)
 
-LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S: building and setting
-them up. Pins for every board are in [Wiring](wiring.md).
+LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S, RAK WisBlock:
+building and setting them up. Pins for every board are in [Wiring](wiring.md).
 
 ## LilyGO T-Beam
 
@@ -67,3 +67,37 @@ Part 97 only: it starts on `band 70cm`, refuses the other bands, and won't trans
 Wire the module, GPS and optional OLED as in
 [Wiring, E22](wiring.md#ebyte-e22-400m22s-on-an-esp32-devkitc-70-cm-only).
 Use a 70 cm antenna; never transmit without one.
+
+## RAK WisBlock (RAK4631, RAK 1 W kit)
+
+These have an nRF52840 processor instead of an ESP32, with the same SX1262 radio, so they join
+a net of Heltecs, T-Beams and XIAOs like any other node. Two builds:
+
+| Build | Hardware |
+|-------|----------|
+| `rak4631` | RAK4631 / RAK4630 core on a RAK19007 or RAK19003 base, 915 MHz |
+| `rak3401_1w` | RAK 1 W kit (RAK10724): RAK3401 core, RAK13302 module (SX1262 + SKY66122 amplifier) in the IO slot, 915 MHz only |
+
+**GPS:** a RAK12501 (L76K) or RAK1910 in sensor slot A works with no setup: GPS TX on UART1
+RX (P0.15), PPS on WB_IO1 (P0.17), read at 9600 baud. The firmware switches on the slots' 3V3_S
+supply (WB_IO2) at boot. A GPS in another slot needs `set gps <rx> <tx> <pps>` with its nRF52840
+pin numbers (P0.n = n, P1.n = 32 + n); `pinscan` finds the GPS TX line.
+
+**Flashing:** plug in USB and run `pio run -e rak4631 -t upload` (or `rak3401_1w`). The board
+restarts into its bootloader and takes the new firmware over USB; the COM port number can change
+while it does. `upload_all` picks `rak4631` for any RAK on USB; list a 1 W kit in `boards.txt`
+(`COM67 rak3401_1w`). Flashing replaces Meshtastic or any other firmware, but not RAK's
+bootloader, so the old firmware can go back on later. If an upload doesn't start, double-press
+the reset button: the board shows up as a USB drive, and the upload can be run again.
+
+**1 W kit power:** `set power` is the power at the antenna socket, -1 to 30 dBm. The amplifier
+adds about 8 dB to the radio's setting (RAK's table: 9 dBm out at radio setting 1, 30 dBm at 22).
+RAK publishes nothing below 9 dBm, so check low settings with a meter before bench tests. 30 dBm
+is the Part 15.247 limit with an antenna of up to 6 dBi. Never transmit without an antenna.
+
+**Not on these builds yet:** voice, an OLED (RAK1921), firmware update over Bluetooth (update over
+USB instead), light sleep (`set lightsleep`; the nRF52840 sleeps between interrupts by itself).
+The Bluetooth terminal works (`set ble on` and reboot), and the phone page connects as it does to
+an ESP32 board. The terminal is the nRF52840's own USB port: no safe mode button.
+
+Not run on hardware yet.

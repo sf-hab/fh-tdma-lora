@@ -105,7 +105,7 @@ static const char* const HELP_RADIO =
     "  survey on [s] [chan] drive survey: noise on every channel + GPS position as CSV (stops TX)\r\n"
     "  survey off           end the drive survey, back on the net\r\n"
     "  set band <band>      915 (Part 15, default) | 33cm | 70cm (Part 97 amateur, needs mycall)\r\n"
-    "  set power <dBm>      maximum TX power, 2..17 (SX1276) or -9..22 (SX1262)\r\n"
+    "  set power <dBm>      maximum TX power, 2..17 (SX1276) or -9..22 (SX1262), -1..30 (RAK 1 W)\r\n"
     "  set apc on|off       adaptive TX power: just enough for the farthest node (default on)\r\n"
     "  set apcmargin <dB>   adaptive power: margin above sensitivity, 5-40 (default 15)\r\n"
     "  set sf 7|6|5         spreading factor, same on every node (6/5: SX1262 only, shorter range)\r\n"
@@ -817,6 +817,9 @@ static void pinScan() {
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 43, 44};
 #elif defined(BOARD_TBEAM_SUPREME)
   static const int8_t cand[] = {2, 3, 6, 9, 15, 16, 21, 38, 39, 48};
+#elif defined(BOARD_RAK4631) || defined(BOARD_RAK3401_1W)
+  // WisBlock slot pins: WB_IO1, IO3-IO6, UART1 RX/TX, UART0 RX/TX, A0, A1 (P0.n = n, P1.n = 32 + n)
+  static const int8_t cand[] = {17, 21, 4, 9, 10, 15, 16, 19, 20, 5, 31};
 #elif defined(BOARD_HELTEC_V3)
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 7, 19, 20, 38, 39, 40, 41, 42, 45, 46, 47, 48};
 #else
@@ -1034,7 +1037,7 @@ static void runCommand(char* line) {
   } else if (!strcasecmp(cmd, "reboot")) {
     Term.print("Rebooting...\r\n");
     Term.flush();
-    ESP.restart();
+    plat::restart();
   } else {
     Term.printf("Unknown command '%s'. Type help.\r\n", cmd);
   }

@@ -14,6 +14,8 @@ version: **0.35.4**.
 | Seeed XIAO ESP32-S3 + Wio-SX1262 | SX1262 | `xiao_s3_wio` (`xiao_s3_wio_voice` with voice) |
 | Ebyte E22-400M22S on an ESP32 DevKitC | SX1262, 410-493 MHz | `e22_400m_esp32` (70 cm Part 97 only) |
 | Heltec WiFi LoRa 32 V2 | SX1276 | `heltec_v2` |
+| RAK WisBlock RAK4631 / RAK4630 (nRF52840) | SX1262 | `rak4631` |
+| RAK 1 W kit: RAK3401 (nRF52840) + RAK13302 amplifier, up to 30 dBm | SX1262 | `rak3401_1w` |
 
 All boards use the same packet format and settings, so they can share a net (on the same
 band). Hardware testing so far is on the bench, on Heltec V3.2 boards and one XIAO ESP32-S3 +
@@ -39,7 +41,7 @@ Bluetooth, and can be installed to the home screen (docs/phone.md).
 | [Linux and Raspberry Pi](docs/linux.md) | The `dialout` group, `send_all.sh`, `log_all.sh`, `boards.sh`, `upload_all.sh`, with the Pi bridge |
 | [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 audio and PTT (with the V2 pin-card labels), E22 module, slot pulse |
 | [Using the net](docs/using-the-net.md) | Voice, position reports, texts, busy channels and blocks, fixed-frequency nets, adaptive power, spreading factor and bandwidth, power save |
-| [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S |
+| [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S, RAK WisBlock |
 | [Amateur bands (Part 97)](docs/part97.md) | 33 cm and 70 cm, station ID, orthogonal nets, capacity |
 | [Noise survey](docs/noise-survey.md) | Wardriving: map where the band is noisy, real signals or receiver overload |
 | [Terminal commands](docs/commands.md) | Every command, grouped |
@@ -103,6 +105,7 @@ pins to avoid for each board: [docs/wiring.md](docs/wiring.md).
 | LilyGO T-Beam (all) | built in | built in | built in | nothing |
 | LilyGO T-Beam Supreme | built in | built in | built in | nothing |
 | XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | |
+| RAK4631 / RAK 1 W kit | slot A | slot A | slot A | nothing: GPS module in sensor slot A |
 | E22-400M22S + DevKitC | GPIO16 | GPIO17 | GPIO4 | E22: SCK 18, MISO 19, MOSI 23, NSS 5, NRST 27, BUSY 26, DIO1 33, RXEN 14, TXEN 13, 3.3 V |
 
 GPS power: 3V3 and GND. "ESP32 → GPS RX" is optional (GPS power save only). Change the
