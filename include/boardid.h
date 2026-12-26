@@ -22,6 +22,10 @@
 #define FH_BOARD_ENV "xiao_s3_wio_voice"
 #elif defined(BOARD_XIAO_S3_WIO)
 #define FH_BOARD_ENV "xiao_s3_wio"
+#elif defined(BOARD_RAK4631)
+#define FH_BOARD_ENV "rak4631"
+#elif defined(BOARD_RAK3401_1W)
+#define FH_BOARD_ENV "rak3401_1w"
 #elif defined(BOARD_E22_ESP32)
 #define FH_BOARD_ENV "e22_400m_esp32"
 #else

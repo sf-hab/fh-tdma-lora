@@ -1,4 +1,5 @@
 #include "app.h"
+#include "rangelog.h"
 #include "audio.h"
 #include "voice.h"
 #include "config.h"
@@ -6,7 +7,7 @@
 #include "radio.h"
 #include "settings.h"
 #include "terminal.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "boardid.h"
 #include "timebase.h"
 #include "timesrc.h"
@@ -164,6 +165,7 @@ static void onRx(const uint8_t* data, size_t len, const radio::RxInfo& info) {
     default:
       break;
   }
+  rangelog::onPacket(h.src, h.type, info.rssi, info.snr, info.channel);
 }
 
 // Builds packets for the radio task (runs on core 0).
