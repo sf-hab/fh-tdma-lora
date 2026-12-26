@@ -28,6 +28,14 @@ static const uint16_t N_MIN = 4;
 static const uint16_t N_MAX = 256;
 static const uint8_t FLAG_ID_PAUSE = 0x01;
 static const uint8_t FLAG_HS_PART = 0x06;  // bits 1-2: which quarter of the hop set mask this beacon carries
+// Bits 3-7 (0.37+): every position from 8 x this value up is free (0 = no hint).
+// A joining node sends its JOIN there after one beacon, instead of piecing the
+// map together over many beacons (25 of them, 6 min, for 100 nodes at N = 128)
+// and then often sending into a position that had been handed out meanwhile.
+static const int FLAG_FREE_SHIFT = 3;
+// In the free tail, every 4th position from the hint is kept for the manager's
+// DIRECTORY packets (the join confirmations), the rest for JOINs.
+static const int DIR_EVERY = 4;
 static const uint32_t ID_PAUSE_MS = 15000;  // CW + RTTY ID takes up to about 10 s
 
 // Beacon payload layout (max 42 bytes)
@@ -214,11 +222,21 @@ static void hopSetClear() {
   hopseq::setSkip(none, 0, nowSlot());
 }
 static int s_dirCursor = 0;
-// Manager: nodes it just admitted. The next DIRECTORY packets list them first,
-// with their positions, and a joining node takes that as its ack: one beacon
-// carries one ack, and at N = 128 a beacon is 15 s apart.
-static uint8_t s_dirNew[8];
-static int s_dirNewCount = 0;
+// Manager: nodes it admitted that it hasn't heard from since (frame count + 1
+// at admission, by address; 0 = none). DIRECTORY packets list them first, with
+// their positions, and a joining node takes that as its ack: one beacon carries
+// one ack, and at N = 128 a beacon is 15 s apart. They are listed again and
+// again, in extra DIRECTORY packets during the frame, until the node is heard
+// in its slot (or for ADMIT_LIST_FRAMES). Listed once each, a lost DIRECTORY
+// left a node waiting minutes for its ack while its slot sat unused.
+static uint32_t s_admitFrame[256];
+static uint8_t s_admitCursor = 0;
+static int s_admitPending = 0;
+static const uint32_t ADMIT_LIST_FRAMES = 20;
+static const int DIR_GAP_SLOTS = 8;  // at most one DIRECTORY per 8 slots while admitting
+static int64_t s_lastDirSlot = 0;
+// Manager: the free-position hint in its last beacon. Joining node: the hint heard.
+static uint8_t s_freeFrom = 0;
 // Manager: when each address was freed, so it isn't handed to another node at
 // once. A node that missed being freed still uses it, and two nodes on one
 // address both keep it alive for good.
@@ -385,25 +403,48 @@ static void startListening() {
   s_listenUntilMs = millis() + (uint32_t)g_settings.listenSec * 1000;
   s_claimAtMs = 0;
   s_joinTries = 0;
+  s_freeFrom = 0;
   fxReset();
   setRole(Role::Listen);
 }
 
 // Pick a random free position in the next frame and schedule pkt there.
-static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len) {
+// Which free positions a one-shot packet may use.
+enum class FreeUse : uint8_t {
+  Any,   // any free position in the next frame
+  Join,  // a JOIN: the free tail the manager's beacon names, off its DIRECTORY positions
+  Dir,   // the manager's DIRECTORY: off the JOIN positions
+  DirSoon,  // the same, within 16 slots (the extra ones during a frame)
+};
+
+static bool joinPosOk(int p) {
+  return p >= s_freeFrom && !syncHitLocked(p) && s_joinOwner[p] == OWNER_FREE && (p - s_freeFrom) % DIR_EVERY != 0;
+}
+static bool dirPosOk(int p) { return !s_freeFrom || p < s_freeFrom || (p - s_freeFrom) % DIR_EVERY == 0; }
+
+static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len, FreeUse use = FreeUse::Any) {
   int64_t s = nowSlot();
+  if (use == FreeUse::Join && !s_freeFrom) use = FreeUse::Any;  // no hint (older manager, or the net is nearly full)
   portENTER_CRITICAL(&s_mux);
   uint16_t n = s_sch.n;
   static int freePos[256];
   int nf = 0;
-  for (int p = 1; p < n; p++)
-    if (s_sch.owner[p] == OWNER_FREE) freePos[nf++] = p;
+  int cur = n ? positionLocked(s + 2) : 0;
+  for (int p = 1; p < n; p++) {
+    if (s_sch.owner[p] != OWNER_FREE) continue;
+    if (use == FreeUse::Join && !joinPosOk(p)) continue;
+    if ((use == FreeUse::Dir || use == FreeUse::DirSoon) && !dirPosOk(p)) continue;
+    if (use == FreeUse::DirSoon && ((p - cur) % n + n) % n >= 16) continue;
+    freePos[nf++] = p;
+  }
+  if (!nf && use == FreeUse::Join)  // no tail left: any free position, as before
+    for (int p = 1; p < n; p++)
+      if (s_sch.owner[p] == OWNER_FREE) freePos[nf++] = p;
   portEXIT_CRITICAL(&s_mux);
   if (!nf || !n) return false;
   int p = freePos[random(0, nf)];
   // First absolute slot after s+1 with position p.
   portENTER_CRITICAL(&s_mux);
-  int cur = positionLocked(s + 2);
   int64_t target = s + 2 + ((p - cur) % n + n) % n;
   s_sch.schedSlot = target;
   memcpy(s_sch.sched, pkt, len);
@@ -468,7 +509,8 @@ static void becomeManager(bool keepMap) {
   s_mapVer++;
   s_missedBeacons = 0;
   s_ackCount = 0;
-  s_dirNewCount = 0;
+  memset(s_admitFrame, 0, sizeof(s_admitFrame));
+  s_admitPending = 0;
   setRole(Role::Manager);
 }
 
@@ -547,10 +589,8 @@ static void managerAllocate(uint32_t permId, const char* name) {
   for (int i = 0; i < s_ackCount; i++)
     if (s_acks[i].permId == permId) { s_acks[i] = {permId, addr, 3}; queued = true; }
   if (!queued && s_ackCount < 8) s_acks[s_ackCount++] = {permId, addr, 3};
-  bool listed = false;
-  for (int i = 0; i < s_dirNewCount; i++)
-    if (s_dirNew[i] == addr) listed = true;
-  if (!listed && s_dirNewCount < 8) s_dirNew[s_dirNewCount++] = addr;
+  if (!s_admitFrame[addr]) s_admitPending++;
+  s_admitFrame[addr] = s_frameCount + 1;
   terminal::printAsync("* %s joined as %s", name[0] ? name : "node", nodeLabel(addr));
 }
 
@@ -625,15 +665,20 @@ static void managerBuildBeacon() {
   put32(pl + B_S0, (uint32_t)s_sch.s0);
   put16(pl + B_NEXTN, s_sch.nextN);
   put32(pl + B_NEXTS0, (uint32_t)s_sch.nextS0);
+  int lastOwned = 0;
   for (int p = 1; p < 256; p++) {
     if (s_sch.owner[p] != OWNER_FREE) {
       entries[ne][0] = s_sch.owner[p];
       entries[ne][1] = (uint8_t)p;
       entries[ne][2] = 1;
       ne++;
+      lastOwned = p;
     }
   }
   portEXIT_CRITICAL(&s_mux);
+  int free8 = (lastOwned + 1 + 7) / 8;  // rounded up: nothing owned from 8 x free8 on
+  if (free8 > 31) free8 = 0;
+  s_freeFrom = (uint8_t)(free8 * 8);
 
   int chunks = (ne + ENTRIES_PER_CHUNK - 1) / ENTRIES_PER_CHUNK;
   if (chunks == 0) chunks = 1;
@@ -652,7 +697,7 @@ static void managerBuildBeacon() {
   pl[B_CHUNK] = (uint8_t)idx;
   pl[B_CHUNKS] = (uint8_t)chunks;
   memcpy(pl + B_DEP, s_deputies, 3);
-  pl[B_FLAGS] = radio::rfIdWanted() ? FLAG_ID_PAUSE : 0;
+  pl[B_FLAGS] = (uint8_t)((radio::rfIdWanted() ? FLAG_ID_PAUSE : 0) | (free8 << FLAG_FREE_SHIFT));
   pl[B_ACKADDR] = ADDR_NONE;
   if (s_ackCount) {
     Ack& a = s_acks[0];
@@ -699,7 +744,16 @@ static void managerBuildBeacon() {
   portEXIT_CRITICAL(&s_mux);
 }
 
-static void managerSendDirectory() {
+static void admitDone(uint8_t a) {
+  if (s_admitFrame[a]) {
+    s_admitFrame[a] = 0;
+    s_admitPending--;
+  }
+}
+
+// soon: an extra one during the frame, for nodes still waiting for their ack.
+static void managerSendDirectory(bool soon = false) {
+  s_lastDirSlot = nowSlot();
   int active = 0;
   for (auto& e : s_dir) if (e.active) active++;
   if (!active) return;
@@ -709,10 +763,15 @@ static void managerSendDirectory() {
   uint8_t pl[46];
   DirEntry* list[3];
   int k = 0;
-  while (s_dirNewCount && k < 3) {  // just admitted: their ack
-    DirEntry* e = dirByAddr(s_dirNew[0]);
-    memmove(s_dirNew, s_dirNew + 1, --s_dirNewCount);
-    if (e) list[k++] = e;
+  for (int t = 0; t < 256 && s_admitPending && k < 3; t++) {  // admitted, not heard yet: their ack
+    uint8_t a = s_admitCursor++;
+    if (!s_admitFrame[a]) continue;
+    DirEntry* e = dirByAddr(a);
+    if (!e || !e->active || s_frameCount + 1 - s_admitFrame[a] > ADMIT_LIST_FRAMES) {
+      admitDone(a);
+      continue;
+    }
+    list[k++] = e;
   }
   for (int tries = 0; tries < MAX_DIR && k < 3; tries++) {
     DirEntry& e = s_dir[s_dirCursor];
@@ -739,7 +798,7 @@ static void managerSendDirectory() {
   put32(pl + 14 * k, s_permId);
   uint8_t pkt[PKT_MAX_LEN];
   size_t len = buildPkt(PKT_DIR, s_sch.myAddr, pl, 14 * k + 4, pkt);
-  scheduleInFreeSlot(pkt, len);
+  scheduleInFreeSlot(pkt, len, soon ? FreeUse::DirSoon : FreeUse::Dir);
 }
 
 // Manager: skip channels the survey finds busy (radio.cpp), so the whole net
@@ -938,7 +997,11 @@ static void managerOnFrame() {
   for (int p = 1; p < s_sch.n; p++)
     if (s_sch.owner[p] == OWNER_FREE && !syncHitLocked(p)) freeCount++;
   portEXIT_CRITICAL(&s_mux);
-  if (freeCount == 0) managerGrow();
+  // Grow with an eighth of the positions still free (at least 2): with one or
+  // two left, every joining node sent into the same one, nearly all collided,
+  // and the net stayed small for minutes.
+  int lowMark = s_sch.n / 8 < 2 ? 2 : s_sch.n / 8;
+  if (freeCount < lowMark) managerGrow();
   managerPickDeputies();
   if (fixedFreqMode()) managerFixedMove();
   else managerUpdateHopSet();
@@ -954,7 +1017,7 @@ static void managerOnFrame() {
   portENTER_CRITICAL(&s_mux);
   s_sch.skipBeacon = skip;
   portEXIT_CRITICAL(&s_mux);
-  if (s_frameCount % 2 == 0 || s_dirNewCount) managerSendDirectory();
+  if (s_frameCount % 2 == 0 || s_admitPending) managerSendDirectory();
 }
 
 // ---------------------------------------------------------------------------
@@ -967,7 +1030,7 @@ static void sendJoin() {
   memcpy(pl + 4, g_settings.name, strnlen(g_settings.name, 8));
   uint8_t pkt[PKT_MAX_LEN];
   size_t len = buildPkt(PKT_JOIN, ADDR_NONE, pl, sizeof(pl), pkt);
-  scheduleInFreeSlot(pkt, len);
+  scheduleInFreeSlot(pkt, len, FreeUse::Join);
 }
 
 static int myDeputyRank() {
@@ -1051,7 +1114,8 @@ static void memberOnFrame() {
   // it goes on what it has.
   bool roughMap = false;
   if (!s_haveMap && s_joinCnt) {
-    roughMap = s_joinBeacons >= 8;
+    // With the manager's free-position hint one beacon is enough.
+    roughMap = s_joinBeacons >= 8 || s_freeFrom;
     if (!roughMap) {
       roughMap = true;
       for (int i = 0; i < s_joinCnt; i++)
@@ -1155,6 +1219,19 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
         static Heard heard[4] = {};
         uint32_t now = millis();
         uint16_t ln = get16(p + B_N);
+        // Alone (nobody joined us) and this is a bigger net on our time: its
+        // beacon lands on a whole frame from its S0. Step down now. Two hearings
+        // took minutes when our beacons were in the same slot as its manager's.
+        if (slot >= 0 && ln >= 2 && p[B_CHUNKS] >= 2 && ((uint32_t)slot - get32(p + B_S0)) % ln == 0) {
+          bool alone = true;
+          for (auto& e : s_dir)
+            if (e.active && e.permId != s_permId) alone = false;
+          if (alone) {
+            terminal::printAsync("* Heard manager %08lX of a bigger net in step, stepping down", (unsigned long)mgrId);
+            startListening();
+            return;
+          }
+        }
         // 30 s, or 3 of its frames when longer: at N = 128 a frame is 15 s, and
         // with its position-0 beacon colliding with ours (same schedule, say a
         // manager back after its deputy took over) we hear only its own-slot
@@ -1211,6 +1288,13 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
     // The manager a deputy replaced is back (it was only out of range) and the
     // deputy hands the net back to it: same map, nobody rejoins.
     bool back = !deputy && s_prevMgrId && mgrId == s_prevMgrId && mgrId < s_mgrId;
+    // Our manager hasn't been heard for a few beacons, and another net under half
+    // our size has: a board back in range that started a net of its own while
+    // away, say. Stay (our deputies take over if ours is gone) until we give up
+    // on it. Following it moved everyone near it to a net of one, and most of a
+    // net of 100 rejoined when a lone board's beacons landed on our manager's.
+    if (!deputy && !back && (p[B_CHUNKS] ? p[B_CHUNKS] : 1) * 2 < s_ourChunks && s_missedBeacons < MISSED_GIVE_UP)
+      return;
     if (deputy) s_prevMgrId = s_mgrId;
     else if (back) s_prevMgrId = 0;
     if (!deputy && !back) {
@@ -1292,6 +1376,7 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
     }
     portEXIT_CRITICAL(&s_mux);
   }
+  s_freeFrom = (uint8_t)((p[B_FLAGS] >> FLAG_FREE_SHIFT) * 8);
   s_beaconThisFrame = true;
   s_missedBeacons = 0;
 
@@ -1494,6 +1579,15 @@ void loop() {
     return;
   }
 
+  // Nodes admitted but not heard yet: more DIRECTORY packets during the frame
+  // (one frame is 15 s at N = 128), in free positions soon after.
+  if (s_role == Role::Manager && s_admitPending) {
+    int64_t sn = nowSlot();
+    portENTER_CRITICAL(&s_mux);
+    bool idle = !s_sch.schedLen || s_sch.schedSlot < sn;  // nothing waiting (or it missed its slot)
+    portEXIT_CRITICAL(&s_mux);
+    if (idle && sn - s_lastDirSlot >= DIR_GAP_SLOTS) managerSendDirectory(true);
+  }
   // Frame boundaries.
   int64_t s = nowSlot();
   portENTER_CRITICAL(&s_mux);
@@ -1593,6 +1687,7 @@ void onPacket(uint8_t type, uint8_t src, const uint8_t* p, size_t plen, int64_t 
       break;
   }
   if (src != ADDR_NONE) {
+    if (s_role == Role::Manager) admitDone(src);  // heard in its slot: it has its ack
     DirEntry* e = dirByAddr(src);
     if (e) {
       e->lastHeardMs = millis();

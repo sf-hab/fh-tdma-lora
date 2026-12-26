@@ -159,19 +159,24 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
 ### How a net forms (managed mode)
 
 1. A node that's synced and hopping **listens** for a manager beacon (`set listen`, default 20 s).
-2. If it hears none, it waits a random 1-5 frames and **starts the net as manager**
+2. If it hears none, it waits a random 1-20 frames and **starts the net as manager**
    with N = `set n` (default 8). Its beacon goes in frame position 0 of every frame.
 3. Other nodes hear the beacon and **join**: they send a JOIN with their ID and call sign in
-   a random free slot. The manager gives each a short address and one slot, and
-   acknowledges in its beacon. The slot map rides in the beacon, 4 entries at a time.
-4. When there are no free slots, the manager **doubles N**, announced 3 frames ahead.
+   a random free slot. The beacon says from which position on all slots are free, so one
+   beacon is enough to send it. The manager gives each a short address and one slot, and
+   acknowledges in its beacon and in directory packets, which it repeats during the frame
+   until it hears the new node in its slot. The slot map rides in the beacon, 4 entries at a time.
+4. When only an eighth of the slots are free (at least 2), the manager **doubles N**,
+   announced 3 frames ahead.
 5. Idle members send a small keepalive every 10 frames, and one right after a scout. A
    node silent for 45 frames (and at least 60 s) loses its slot.
 6. The manager names the 3 longest-joined nodes as **deputies**. If beacons stop,
    deputy 1 takes over after 3 frames (deputy 2 after 6, deputy 3 after 9) with the
    same slot map, so nobody has to rejoin.
-7. If two managers hear each other, the one with the **lower ID** keeps the role and
-   the other rejoins. So that they do hear each other, a manager skips about 1 beacon
+7. If two managers hear each other, the one with the **bigger net** keeps the role (the
+   lower ID if they are the same size) and the other rejoins. Members don't move to a net
+   under half the size of their own. A manager that nobody has joined steps down as soon
+   as it hears a bigger net on the same time. So that they do hear each other, a manager skips about 1 beacon
    in 8 to listen and repeats its beacon in its own slot every 2nd frame. A deputy that
    took over only because it lost the manager for a moment hands the net back and stays
    a member.
