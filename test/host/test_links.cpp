@@ -21,6 +21,7 @@ Role role() { return Role::Member; }
 uint8_t myAddr() { return 1; }
 const char* nameFor(uint8_t a) { static char b[4][12]; static int k; char* s = b[k++ & 3]; snprintf(s, 12, "N%u", a); return s; }
 }
+namespace rangelog { void onHeardBy(uint8_t, float, float, uint8_t) {} }
 static int g_bridgeLines = 0;
 namespace bridge {
 bool enabled() { return true; }

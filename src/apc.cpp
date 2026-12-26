@@ -15,16 +15,23 @@ static float sensitivity(uint8_t sf) {
 }
 static const uint32_t KEEP_MS = 10UL * 60 * 1000;  // forget nodes not heard for 10 minutes
 static const uint32_t STEP_DOWN_MS = 30000;
+// A node of the net not heard for this long may have moved out of reach (a car
+// driving away): its last path loss is stale, so send at full power until it is
+// heard again or forgotten. Idle members send a keepalive every 10 frames and
+// managers a beacon every frame, so 60 s is several lost packets in a row.
+static const uint32_t QUIET_MS = 60000;
 static const int8_t MIN_DBM = LORA_POWER_MIN;      // lowest the radio can do
 
 struct Link {
   float lossDb;     // path loss estimate, smoothed
   uint32_t ms;      // last heard (0 = never)
+  int8_t txDbm;     // power it last said it sends with
 };
 static Link s_link[256];
 static volatile int8_t s_now = 0;  // 0 = not set yet
 static uint32_t s_lastDownMs = 0;
 static uint8_t s_far = ADDR_NONE;
+static uint8_t s_quiet = ADDR_NONE;  // a node gone quiet: full power for it
 static int s_need = 0;
 
 void onHeard(uint8_t src, uint8_t powerByte, float rssi, float snr) {
@@ -35,9 +42,12 @@ void onHeard(uint8_t src, uint8_t powerByte, float rssi, float snr) {
   float loss = tx - sig;
   Link& l = s_link[src];
   uint32_t now = millis();
-  if (!l.ms || now - l.ms > KEEP_MS) l.lossDb = loss;
-  else l.lossDb += (loss - l.lossDb) / 4;  // fading: smooth over a few reports
+  // More loss counts at once (the node may be moving away); less is smoothed
+  // over a few reports, so a fade-up doesn't drop the power on one packet.
+  if (!l.ms || now - l.ms > KEEP_MS || loss > l.lossDb) l.lossDb = loss;
+  else l.lossDb += (loss - l.lossDb) / 4;
   l.ms = now ? now : 1;
+  l.txDbm = tx;
 }
 
 static int8_t target() {
@@ -46,16 +56,19 @@ static int8_t target() {
   uint32_t now = millis();
   float worst = -1000;
   s_far = ADDR_NONE;
+  s_quiet = ADDR_NONE;
   uint8_t me = net::myAddr();
   for (int a = 0; a < 256; a++) {
     const Link& l = s_link[a];
     if (!l.ms || now - l.ms > KEEP_MS || a == me) continue;
+    if (now - l.ms > QUIET_MS) s_quiet = (uint8_t)a;
     if (l.lossDb > worst) {
       worst = l.lossDb;
       s_far = (uint8_t)a;
     }
   }
   if (s_far == ADDR_NONE) return cap;  // nobody to measure against: full power
+  if (s_quiet != ADDR_NONE) return cap;  // someone may have moved out of reach
   float need = worst + sensitivity(g_settings.sf) + g_settings.apcMarginDb;
   s_need = (int)ceilf(need);
   if (need >= cap) return cap;
@@ -73,6 +86,7 @@ void loop() {
   int8_t next = cur;
   if (t > cur || cur > g_settings.powerDbm) {
     next = t;  // up at once (or down to a lowered `set power`)
+    if (t > cur) s_lastDownMs = now;  // then hold it 30 s before stepping down again
   } else if (t < cur && now - s_lastDownMs >= STEP_DOWN_MS) {
     next = cur - 2 < t ? t : cur - 2;
     s_lastDownMs = now;
@@ -88,13 +102,23 @@ void loop() {
 
 int8_t nowDbm() { return s_now ? s_now : g_settings.powerDbm; }
 
+bool peerDbm(uint8_t src, int8_t& dbm) {
+  const Link& l = s_link[src];
+  if (!l.ms || millis() - l.ms > KEEP_MS) return false;
+  dbm = l.txDbm;
+  return true;
+}
+
 void printStatus(Print& out) {
   if (!g_settings.apc) {
     out.printf("Power:     %d dBm (adaptive off)\r\n", g_settings.powerDbm);
     return;
   }
   out.printf("Power:     %d dBm now, max %d (adaptive, margin %u dB", nowDbm(), g_settings.powerDbm, g_settings.apcMarginDb);
-  if (s_far != ADDR_NONE)
+  if (s_quiet != ADDR_NONE)
+    out.printf("; full power: %s not heard for %lu s)\r\n", net::nodeLabel(s_quiet),
+               (unsigned long)((millis() - s_link[s_quiet].ms) / 1000));
+  else if (s_far != ADDR_NONE)
     out.printf("; farthest %s, path loss %.0f dB, needs %d dBm)\r\n", net::nodeLabel(s_far), s_link[s_far].lossDb, s_need);
   else
     out.print("; no power reports heard yet)\r\n");
