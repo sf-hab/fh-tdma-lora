@@ -116,6 +116,9 @@ float surveyProbeMHz(int i);
 int surveyChannels();                 // band channels swept (127, or 10 on 70 cm)
 int surveyProbes();                   // probes swept (0 on 70 cm)
 void setSurvey(bool on);
+// Firmware update: radio in standby and nothing sent while on (update.h).
+void hold(bool on);
+bool held();
 bool surveyRunning();                 // radio is sweeping now
 // Copy what was measured since the last call into out (SURVEY_MAX entries:
 // channels, then probes) and start over. Returns the sweeps completed.

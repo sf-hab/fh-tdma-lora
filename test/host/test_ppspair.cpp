@@ -2,6 +2,7 @@
 //   g++ -std=gnu++17 -I ../../src test_ppspair.cpp -o ppt && ./ppt
 #include "ppspair.h"
 #include "nmeaburst.h"
+static const int64_t BYTE_US_T = 1042;
 #include <cstdio>
 
 static int fails = 0;
@@ -87,17 +88,65 @@ int main() {
       t += 1000000;
     }
     CHECK(!fell && !wrong, "RMC late in its burst: fell back %d, wrong edge %d", fell, wrong);
-    // A slow main loop: one read 200 ms after the last, with 30 bytes (31 ms of line
-    // time): the line was idle most of that time, a new burst.
+    // A stalled main loop: one read 200 ms after the last, with 30 bytes. The
+    // bytes could have come before or after the edge at 1.15 s: not paired.
     NmeaBurst s3;
     s3.onRead(1000000, 10, 1, 900000);
     s3.onRead(1200000, 30, 2, 1150000);
-    CHECK(s3.edgeFor(1210000, bc, be) && bc == 2, "slow loop: burst start missed");
+    CHECK(s3.unsure(), "stalled loop: sentence still paired");
+    // The loop polling all along, line idle until 1.2 s: a new burst.
+    NmeaBurst s3b;
+    s3b.onRead(1000000, 10, 1, 900000);
+    for (int64_t r2 = 1010000; r2 < 1200000; r2 += 10000) s3b.onRead(r2, 0, r2 >= 1150000 ? 2 : 1, r2 >= 1150000 ? 1150000 : 900000);
+    s3b.onRead(1200000, 30, 2, 1150000);
+    CHECK(!s3b.unsure() && s3b.edgeFor(1210000, bc, be) && bc == 2, "idle line seen: burst start missed");
     // Bytes back to back (the GPS sends more than 9600 baud allows): no burst
     // start after the first, so after 1.5 s it falls back.
     NmeaBurst s4;
     for (int64_t r2 = 0; r2 < 3000000; r2 += 20000) s4.onRead(r2, 19, 1 + (uint32_t)(r2 / 1000000), (r2 / 1000000) * 1000000);
     CHECK(!s4.edgeFor(3000000, bc, be), "no pause at all, still gave an edge");
+    CHECK(s4.crossings >= 2, "back-to-back bytes over PPS edges: %u crossings counted", (unsigned)s4.crossings);
+    // A burst of 700 ms after each edge, idle before the next: no crossings,
+    // burst length measured.
+    NmeaBurst s5;
+    for (int sec = 1; sec <= 4; sec++)
+      for (int64_t r2 = 0; r2 < 1000000; r2 += 50000)
+        s5.onRead(sec * 1000000LL + r2, r2 >= 50000 && r2 <= 750000 ? 48 : 0, (uint32_t)sec, sec * 1000000LL);
+    CHECK(s5.crossings == 0, "bursts clear of the edges: %u crossings", (unsigned)s5.crossings);
+    CHECK(s5.lenUs == 700000 && s5.maxLenUs == 700000, "burst length %lld us", (long long)s5.lenUs);
+  }
+
+  printf("7. main loop stall: RMC read after the next edge is not paired with it\n");
+  {
+    // The bench GPS: each second's output from +85 to +860 ms after its edge,
+    // RMC complete at +742 ms. The loop polls every 5 ms, except in second 5,
+    // when it stalls from +700 ms to +1109 ms (109 ms after edge 6).
+    NmeaBurst b;
+    auto sentBy = [](int64_t t) -> int64_t {  // bytes the GPS has sent by time t
+      int64_t sec = t / 1000000, in = t % 1000000;
+      int64_t per = (860000 - 85000) / BYTE_US_T;
+      int64_t now = in < 85000 ? 0 : in > 860000 ? per : (in - 85000) / BYTE_US_T;
+      return sec * per + now;
+    };
+    int64_t last = 1000000;
+    int wrong = 0, paired = 0, skippedStall = 0;
+    for (int64_t t = 1005000; t < 10000000; t += 5000) {
+      if (t > 5700000 && t < 6109000) continue;  // the stall
+      uint32_t n = (uint32_t)(sentBy(t) - sentBy(last));
+      uint32_t edge = (uint32_t)(t / 1000000);
+      b.onRead(t, n, edge, (int64_t)edge * 1000000);
+      int64_t rmcAt = (last / 1000000) * 1000000 + 742000;
+      if (rmcAt <= last) rmcAt += 1000000;
+      if (rmcAt <= t) {  // RMC for the second of rmcAt completed in this read
+        uint32_t want = (uint32_t)(rmcAt / 1000000), bc;
+        int64_t be;
+        if (b.unsure()) skippedStall++;
+        else if (b.edgeFor(t, bc, be)) { paired++; if (bc != want) wrong++; }
+      }
+      last = t;
+    }
+    CHECK(skippedStall == 2 && wrong == 0 && paired == 7, "stall: skipped %d, paired %d, wrong %d", skippedStall, paired, wrong);
+    CHECK(b.stalls == 1 && b.maxStallUs >= 400000, "stall not counted (%u, %lld us)", (unsigned)b.stalls, (long long)b.maxStallUs);
   }
 
   printf("%s\n", fails ? "FAILED" : "ALL PASSED");

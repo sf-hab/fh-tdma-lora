@@ -257,7 +257,7 @@ static void startTx(TxItem& it) {
   if (st == RADIOLIB_ERR_NONE) {
     s_state = State::Tx;
     s_svExclude = true;  // this slot says nothing about other users
-    digitalWrite(PIN_LED, LED_ON);
+    LED_SET(LED_ON);
     uint8_t ty = it.len ? (it.buf[0] & 0x3F) : 0;
     s_counters.txByType[pktTypeIndex(ty)]++;
     if (ty == PKT_TEXT && it.len >= PKT_HEADER_LEN) msg::onTxStart(ty, (uint16_t)(it.buf[4] | (it.buf[5] << 8)), it.buf[3]);
@@ -288,7 +288,7 @@ static void handleIrq() {
   int64_t t = s_irqLocalUs;
   if (s_state == State::Tx) {
     s_radio.finishTransmit();
-    digitalWrite(PIN_LED, LED_OFF);
+    LED_SET(LED_OFF);
     s_counters.txOk++;
     // Self-calibrate: how much longer than the computed airtime did it take
     // from stamping to TX done? Covers SPI, mode switching and PA ramp.
@@ -478,7 +478,7 @@ static void runSlotted() {
     int64_t pulseStart = esp_timer_get_time();
     if (s_state == State::Tx) {  // previous TX ran past the slot end
       s_counters.txOverrun++;
-      digitalWrite(PIN_LED, LED_OFF);
+      LED_SET(LED_OFF);
       s_radio.standby();  // stop it cleanly before retuning
       s_state = State::Idle;
     }
@@ -698,7 +698,7 @@ static void enterSurvey() {
   if (s_state == State::Tx) {
     s_radio.standby();
     s_state = State::Idle;
-    digitalWrite(PIN_LED, LED_OFF);
+    LED_SET(LED_OFF);
   }
   xQueueReset(s_txQueue);
   s_hopping = false;
@@ -806,7 +806,7 @@ static bool runScout() {
     if (s_state == State::Tx) {
       s_radio.standby();
       s_state = State::Idle;
-      digitalWrite(PIN_LED, LED_OFF);
+      LED_SET(LED_OFF);
     }
     surveyCommit(false);
     s_hopping = false;  // the slot schedule retunes when we come back
@@ -829,12 +829,51 @@ static bool runScout() {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Hold (firmware update): radio in standby, nothing sent. Flash writes stall both
+// cores for tens of ms, which would push packets out of their slots.
+
+static volatile bool s_holdWanted = false;
+static bool s_held = false;
+
+void hold(bool on) {
+  s_holdWanted = on;
+  if (s_task) xTaskNotifyGive(s_task);
+}
+bool held() { return s_held; }
+
+static bool runHold() {
+  if (s_holdWanted) {
+    if (!s_held) {
+      waitTxDone(300);  // let a packet on the air finish
+      s_radio.standby();
+      s_state = State::Idle;
+      LED_SET(LED_OFF);
+      xQueueReset(s_txQueue);
+      s_hopping = false;
+      s_curSlot = -1;
+      surveyCommit(false);
+      s_held = true;
+    }
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
+    return true;
+  }
+  if (s_held) {
+    s_held = false;
+    s_irq = false;
+    tune(g_settings.channel);
+    startRx();
+  }
+  return false;
+}
+
 static void radioTask(void*) {
   esp_task_wdt_add(nullptr);  // reset below every pass; the longest wait is one slot
   for (;;) {
     esp_task_wdt_reset();
     handleIrq();
     applyPending();
+    if (runHold()) continue;
     if (s_surveyWanted || s_inSurvey) {
       if (!s_surveyWanted) {
         leaveSurvey();
@@ -914,7 +953,7 @@ static void sendRfId() {
   StationId how = g_settings.stationId;
   char text[24];
   snprintf(text, sizeof(text), "DE %s", g_settings.name);
-  digitalWrite(PIN_LED, LED_ON);
+  LED_SET(LED_ON);
 #ifdef RADIO_SX1262
   int st = s_radio.beginFSK(f, 4.8, 5.0, 156.2, g_settings.powerDbm, 16, s_tcxoV);
 #else
@@ -943,7 +982,7 @@ static void sendRfId() {
   } else {
     s_counters.txFail++;
   }
-  digitalWrite(PIN_LED, LED_OFF);
+  LED_SET(LED_OFF);
   configLoRa(false);
   s_irq = false;
   s_state = State::Idle;

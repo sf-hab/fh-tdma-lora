@@ -1,6 +1,7 @@
 #include "terminal.h"
 #include "bridge.h"
 #include "ble.h"
+#include "update.h"
 #include "app.h"
 #include "audio.h"
 #include "voice.h"
@@ -138,6 +139,7 @@ static const char* const HELP_MSG =
 static const char* const HELP_GPS =
     "-- GPS and tracking --\r\n"
     "  gps                  GPS time, fix, satellites, PPS\r\n"
+    "  gps trace            when each GPS sentence arrives against the PPS pulses (3 s)\r\n"
     "  pos                  my position and every position report heard (distance, bearing)\r\n"
     "  set posint <s>       position report at least every s seconds (10-3600, 0 = off)\r\n"
     "  set posecho <how>    received reports on the terminal: line | csv | off\r\n"
@@ -155,6 +157,8 @@ static const char* const HELP_DIAG =
     "  set lightsleep on|off with powersave: ESP32 light sleep in those slots (not in time mode gps;\r\n"
     "                       waits 2 min after boot or typing; USB terminal may drop, reboot to reach it)\r\n"
     "  set ble on|off       Bluetooth LE terminal (phone page, BLE serial apps); reboot to apply\r\n"
+    "  update               firmware update over Bluetooth: version, board type, key, last result\r\n"
+    "  update abort         stop an update that is being received\r\n"
     "  reboot               restart the board\r\n";
 
 static void help(const char* group) {
@@ -174,6 +178,7 @@ static void help(const char* group) {
   Term.print("Commands (help <group> for one group: network, radio, messaging, gps, diagnostics):\r\n");
   for (const G& g : groups) Term.print(g.text);
   Term.print("Settings are saved automatically.\r\n");
+  Term.print("Phone page (USB or Bluetooth): " PHONE_URL "\r\n");
 }
 
 // Whole-string integer parse: "8x" or "abc" are rejected instead of read as 8 or 0.
@@ -810,6 +815,8 @@ static void cmdAudio(const char* what, const char* val, bool extra) {
 static void pinScan() {
 #if defined(BOARD_XIAO_S3_WIO)
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 43, 44};
+#elif defined(BOARD_TBEAM_SUPREME)
+  static const int8_t cand[] = {2, 3, 6, 9, 15, 16, 21, 38, 39, 48};
 #elif defined(BOARD_HELTEC_V3)
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 7, 19, 20, 38, 39, 40, 41, 42, 45, 46, 47, 48};
 #else
@@ -938,6 +945,13 @@ static void runCommand(char* line) {
     help(a1);
   } else if (!strcasecmp(cmd, "status")) {
     app::printStatus(Term);
+  } else if (!strcasecmp(cmd, "update")) {
+    if (a1 && !strcasecmp(a1, "abort")) {
+      if (update::active()) update::abort("stopped from the terminal");
+      else Term.print("No update is being received.\r\n");
+    } else {
+      update::printStatus(Term);
+    }
   } else if (!strcasecmp(cmd, "pos")) {
     pos::printPos(Term);
   } else if (!strcasecmp(cmd, "scan")) {
@@ -971,6 +985,9 @@ static void runCommand(char* line) {
     }
   } else if (!strcasecmp(cmd, "who")) {
     net::printWho(Term);
+  } else if (!strcasecmp(cmd, "gps") && a1 && !strcasecmp(a1, "trace")) {
+    gps::startTrace();
+    Term.print("Tracing GPS sentences for 3 PPS pulses...\r\n");
   } else if (!strcasecmp(cmd, "gps")) {
     gps::printStatus(Term);
   } else if (!strcasecmp(cmd, "text")) {

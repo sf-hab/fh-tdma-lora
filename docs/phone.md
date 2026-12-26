@@ -161,10 +161,22 @@ others again.
 
 ## Opening the page
 
-Open **https://sf-hab.github.io/fhtdma-web/** in Chrome on the phone. It's served by
+Open **https://sf-hab.github.io/fhtdma-web/** in Chrome on the phone, or scan this code.
+Every board also prints the address when it starts and at the end of `help`.
+
+![QR code for https://sf-hab.github.io/fhtdma-web/](phone-page-qr.png)
+
+Install it to get an icon on the home screen: in Chrome, menu (⋮) > **Add to home screen**
+(or **Install app**); on an iPhone in Bluefy, Share > **Add to Home Screen**. Once opened
+online, the page also works with no signal, which is what you want in the field. It keeps a
+copy of itself and fetches a new version whenever the phone is online. The map needs a
+signal for its tiles.
+
+The page is served by
 GitHub Pages from the public repository github.com/sf-hab/fhtdma-web, whose
-`index.html` is a copy of `web/phone.html`. After changing `web/phone.html` here, copy
-it over that `index.html` and push; Pages republishes it in about a minute.
+`index.html` is a copy of `web/phone.html`; `manifest.webmanifest`, `sw.js` and the icons in
+`web/` are copied as they are. After changing `web/phone.html` here, copy it over that
+`index.html` and push; Pages republishes it in about a minute.
 
 USB and Bluetooth access need an https page, so opening the file from the phone's storage won't
 work. On a PC, Chrome also allows `http://localhost` (`python -m http.server` in `web/`).
@@ -172,3 +184,8 @@ work. On a PC, Chrome also allows `http://localhost` (`python -m http.server` in
 Chrome on Android only got Web Serial recently (Chrome 148, and only on phones that
 expose serial ports), so the page uses WebUSB on the phone, which every Android Chrome
 has.
+
+## Firmware update
+
+Over Bluetooth, Tools (Technician mode), **Firmware update** sends a new firmware file
+to the board. See [Firmware update over Bluetooth](firmware-update.md).

@@ -22,6 +22,7 @@
 #include "survey.h"
 #include "timebase.h"
 #include "timesrc.h"
+#include "update.h"
 #include "wdt.h"
 
 // Boot trace: each step prints before it runs, so a hang shows where it stopped.
@@ -33,9 +34,9 @@ static void step(const char* what) {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.printf("\r\nFH-TDMA %s starting\r\n", FW_VERSION);
-  pinMode(PIN_LED, OUTPUT);
-  digitalWrite(PIN_LED, LED_OFF);
+  Serial.printf("\r\nFH-TDMA %s starting\r\nPhone page: " PHONE_URL "\r\n", FW_VERSION);
+  if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
+  LED_SET(LED_OFF);
   // No randomSeed(): with a seed, Arduino-ESP32's random() switches from the
   // hardware RNG to rand(), whose state is per FreeRTOS task. Only this task
   // would be seeded, and every board's radio task would draw the same numbers
@@ -48,7 +49,7 @@ void setup() {
 
   step("pmu");
   pmu::begin();
-#if defined(BOARD_TBEAM)
+#if defined(BOARD_TBEAM) || defined(BOARD_TBEAM_SUPREME)
   Serial.printf("boot: pmu %s\r\n", pmu::name());
 #endif
   step("settings");
@@ -65,9 +66,12 @@ void setup() {
   }
   wdt::begin();
   step("radio");
-  if (!radio::begin()) {
+  bool radioOk = radio::begin();
+  if (!radioOk) {
     Serial.print("Radio not found. Check the board type and LoRa pins in include/config.h.\r\n");
   }
+  // After a Bluetooth firmware update: the new firmware is on trial (update.h).
+  update::begin(radioOk);
   step("app");
   app::begin();
   bridge::begin();
@@ -98,6 +102,7 @@ void loop() {
   apc::loop();
   terminal::loop();
   ble::loop();
+  update::loop();
   survey::loop();
   display::loop();
   audio::loop();

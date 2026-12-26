@@ -4,6 +4,7 @@
 #include "timebase.h"
 #include "ppspair.h"
 #include "nmeaburst.h"
+#include "terminal.h"
 #include <TinyGPSPlus.h>
 #include <esp_timer.h>
 #include <stdint.h>
@@ -24,6 +25,15 @@ static int32_t s_rmcDelayMs = -1;      // last RMC read this long after its PPS 
 static uint32_t s_recounts = 0;
 static uint32_t s_bytes = 0;
 static uint32_t s_lastByteMs = 0;
+
+// `gps trace`: when each sentence starts, against the PPS edges, for a few seconds.
+struct TraceEntry { int32_t ms; uint32_t edge; char type[7]; char time[7]; };
+static const int TRACE_MAX = 80;
+static TraceEntry s_trace[TRACE_MAX];
+static int s_traceN = -1;           // -1: off
+static int s_traceFill = -1;        // entry being filled, chars of its type/time
+static int s_traceChars = 0;
+static uint32_t s_traceEdges = 0;   // edge count when the trace started
 
 static void IRAM_ATTR onPps() {
   // PPS is 1 Hz: an edge sooner than 0.8 s after the last is noise on the line
@@ -84,20 +94,77 @@ static void powerSaveLoop() {
 
 bool powerSaving() { return s_psmSent == 1; }
 
+static void traceChar(char ch, int64_t readUs) {
+  if (ch == '$') {
+    s_traceFill = -1;
+    if (s_traceN >= TRACE_MAX) return;
+    noInterrupts();
+    uint32_t c = s_ppsCount;
+    int64_t e = s_ppsLocalUs;
+    interrupts();
+    TraceEntry& t = s_trace[s_traceN];
+    memset(&t, 0, sizeof(t));
+    t.edge = c - s_traceEdges;
+    t.ms = c ? (int32_t)((readUs - e) / 1000) : -1;
+    s_traceFill = s_traceN++;
+    s_traceChars = 0;
+    return;
+  }
+  if (s_traceFill < 0) return;
+  TraceEntry& t = s_trace[s_traceFill];
+  // "$GPRMC,hhmmss.ss,...": the type up to the first comma, then the time.
+  if (s_traceChars < 6) {
+    if (ch == ',') s_traceChars = 6;
+    else t.type[s_traceChars++] = ch;
+  } else if (s_traceChars == 6) {
+    if (ch == ',') s_traceChars = 7;
+  } else if (s_traceChars < 13) {
+    if (ch == ',' || ch == '.' || ch == '*') s_traceFill = -1;
+    else t.time[s_traceChars++ - 7] = ch;
+  } else {
+    s_traceFill = -1;
+  }
+}
+
+static void traceLoop() {
+  if (s_traceN < 0) return;
+  uint32_t c = s_ppsCount;
+  if (s_traceN < TRACE_MAX && c - s_traceEdges < 4 && (c || millis() - s_lastByteMs < 5000)) return;
+  terminal::printAsync("GPS trace: each sentence as read, ms after the newest PPS edge (edge 0 = before the trace began)");
+  for (int i = 0; i < s_traceN; i++) {
+    const TraceEntry& t = s_trace[i];
+    terminal::printAsync("  edge %lu %+5ld ms  %-6s %s", (unsigned long)t.edge, (long)t.ms, t.type, t.time);
+  }
+  terminal::printAsync("GPS trace done (%d sentences)", s_traceN);
+  s_traceN = -1;
+}
+
+void startTrace() {
+  s_traceEdges = s_ppsCount;
+  s_traceFill = -1;
+  s_traceN = 0;
+}
+
 void loop() {
   powerSaveLoop();
+  traceLoop();
   // The burst a batch of bytes belongs to is noted before parsing it, so a
   // sentence completed by this batch is paired with that burst's edge.
+  // Called on every pass, bytes or not, so a stall of the main loop shows.
   int avail = s_uart.available();
-  if (avail > 0) {
+  if (avail < 0) avail = 0;
+  {
     noInterrupts();
     uint32_t c = s_ppsCount;
     int64_t e = s_ppsLocalUs;
     interrupts();
     s_burst.onRead(esp_timer_get_time(), (uint32_t)avail, c, c ? e : -1);
   }
+  int64_t readUs = avail > 0 ? esp_timer_get_time() : 0;
   for (int i = 0; i < avail; i++) {
-    s_gps.encode((char)s_uart.read());
+    char ch = (char)s_uart.read();
+    if (s_traceN >= 0) traceChar(ch, readUs);
+    s_gps.encode(ch);
     s_bytes++;
     s_lastByteMs = millis();
   }
@@ -105,6 +172,13 @@ void loop() {
   // u-blox sends the NMEA time for second S shortly after the PPS edge at S.
   // Pair each new PPS edge with the next RMC sentence: only RMC carries the
   // date, so a GGA time just after midnight can't pair with yesterday's date.
+  if (s_gps.time.isUpdated() && s_gps.date.isUpdated() && s_gps.time.isValid() && s_gps.date.isValid() &&
+      s_burst.unsure()) {
+    // Read after a main-loop stall: which edge it belongs to is unknown
+    // (nmeaburst.h). Use up the flags so it isn't paired later either.
+    (void)s_gps.time.value();
+    (void)s_gps.date.value();
+  }
   if (s_gps.time.isUpdated() && s_gps.date.isUpdated() && s_gps.time.isValid() && s_gps.date.isValid()) {
     noInterrupts();
     uint32_t count = s_ppsCount;
@@ -136,6 +210,14 @@ void loop() {
       }
     }
   }
+  // An RMC is paired in the pass that parsed it or never. If it couldn't be
+  // (no PPS edge yet after boot, or this edge already used), its updated
+  // flags would otherwise stay set, and the check above would pair its time
+  // with the next edge as soon as that edge's burst starts: 1 s behind, and
+  // the same again every second after (bench, 2026-12-24: W6MRR-3 and -69
+  // paired RMC "91 ms after its edge" and read 1 s behind; test_gps.cpp).
+  if (s_gps.date.isUpdated()) (void)s_gps.date.value();
+  if (s_gps.time.isUpdated()) (void)s_gps.time.value();
 }
 
 Fix fix() {
@@ -233,6 +315,10 @@ void printStatus(Print& out) {
   if (s_rmcDelayMs >= 0) {
     out.printf("NMEA: RMC read %ld ms after its PPS edge; no pause between seconds %lu times; seconds recounted %lu\r\n",
                (long)s_rmcDelayMs, (unsigned long)s_burst.overruns, (unsigned long)s_recounts);
+    out.printf("      PPS edge while the GPS was still sending %lu times; last burst %ld ms, longest %ld ms (gps trace shows one)\r\n",
+               (unsigned long)s_burst.crossings, (long)(s_burst.lenUs / 1000), (long)(s_burst.maxLenUs / 1000));
+    out.printf("      main loop stalls with GPS data waiting %lu (longest %ld ms); times not used after a stall %lu\r\n",
+               (unsigned long)s_burst.stalls, (long)(s_burst.maxStallUs / 1000), (unsigned long)s_burst.skipped);
   }
 }
 

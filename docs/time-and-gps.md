@@ -112,7 +112,11 @@ treated as noise. At 9600 baud a GPS's sentences for one second can take most of
 second, and if RMC comes late in them it is read after the next pulse every time, so the
 count would start 1 s behind and stay so. Each board therefore pairs a sentence with the
 pulse before its burst started (the line idle for 30 ms or more), not the newest pulse;
-`gps` shows how long after its pulse RMC was read (`NMEA:` line). A board whose GPS is
+`gps` shows how long after its pulse RMC was read (`NMEA:` line). If the board's main
+loop was busy for more than 60 ms (a long terminal print, for example), the GPS data
+waiting after it can't be placed before or after a pulse, so nothing read then is paired
+until the line is next seen idle (`gps` counts these stalls). `gps trace` prints when each
+sentence arrives against the pulses for 3 s. A board whose GPS is
 exactly 1 s from its net's GPS time counts its seconds again (`* ... counting this GPS's
 seconds again`), at most every 2 to 3 minutes. If two GPS nets are still 1 s apart after
 that, the better source (lower ID)
