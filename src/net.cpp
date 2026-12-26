@@ -7,6 +7,7 @@
 #include "hopseq.h"
 #include "radio.h"
 #include "settings.h"
+#include "rangelog.h"
 #include "terminal.h"
 #include "timebase.h"
 
@@ -819,6 +820,7 @@ static void fxCommit() {
 }
 
 static void managerOnFrame() {
+  if (rangelog::on()) rangelog::onFrame('M', -1, 0, g_settings.name);
   // Apply a pending N change once it has taken effect.
   int64_t s = nowSlot();
   portENTER_CRITICAL(&s_mux);
@@ -915,8 +917,13 @@ static void memberOnFrame() {
   static int64_t frameStart = -1;
   bool couldSend = frameStart < 0 || fixedFreqMode() || hopseq::txAllowed(frameStart);
   frameStart = s_lastFrame;
-  if (s_beaconThisFrame || radio::scouting()) s_missedBeacons = 0;  // scouting: away, the manager isn't gone
+  bool scouting = radio::scouting();
+  if (s_beaconThisFrame || scouting) s_missedBeacons = 0;  // scouting: away, the manager isn't gone
   else if (couldSend) s_missedBeacons++;
+  if (rangelog::on())
+    rangelog::onFrame(s_role == Role::Member ? 'm' : 'j',
+                      s_beaconThisFrame ? 1 : (scouting || !couldSend) ? -1 : 0, s_missedBeacons,
+                      s_mgrAddr != ADDR_NONE ? nodeLabel(s_mgrAddr) : nullptr);
   s_beaconThisFrame = false;
   memberExpireDirectory();
 

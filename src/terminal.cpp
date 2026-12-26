@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "rangelog.h"
 #include "bridge.h"
 #include "ble.h"
 #include "update.h"
@@ -152,6 +153,7 @@ static const char* const HELP_DIAG =
     "  stats [reset]        per-node packet counts, loss, RSSI, time error\r\n"
     "  test on|off          test mode: send a ping every interval, log what is heard\r\n"
     "  set interval <ms>    test ping interval when hop is off (200-60000)\r\n"
+    "  range on|off         range test feed for the phone page: $RX/$BY/$FR lines (not saved)\r\n"
     "  set powersave on|off balloon/tracker: radio sleeps in unneeded slots, CPU 80 MHz, OLED off,\r\n"
     "                       GPS power save mode (not in time mode gps)\r\n"
     "  set lightsleep on|off with powersave: ESP32 light sleep in those slots (not in time mode gps;\r\n"
@@ -1006,6 +1008,10 @@ static void runCommand(char* line) {
     } else {
       Term.printf("Test mode is %s. usage: test on|off\r\n", app::testMode() ? "on" : "off");
     }
+  } else if (!strcasecmp(cmd, "range")) {
+    if (a1 && (!strcasecmp(a1, "on") || !strcasecmp(a1, "off"))) rangelog::set(!strcasecmp(a1, "on"));
+    else if (a1) Term.print("usage: range on|off\r\n");
+    Term.printf("Range feed: %s\r\n", rangelog::on() ? "on ($RX heard, $BY heard by, $FR each frame)" : "off");
   } else if (!strcasecmp(cmd, "stats")) {
     if (a1 && !strcasecmp(a1, "reset")) {
       app::resetStats();
