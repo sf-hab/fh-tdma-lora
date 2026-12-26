@@ -68,6 +68,7 @@ static Counters s_counters = {};
 static volatile int16_t s_pendingChannel = -1;  // set from main loop, applied by task
 static volatile int16_t s_pendingPower = -100;
 static int8_t s_powerNow = 0;
+static int8_t s_radioPower = -100;  // what the radio is set to now (-100 = not known: set before the next TX)
 static volatile int8_t s_pendingSf = 0;
 static volatile bool s_pendingBw = false;
 static int64_t s_listenAllUntil = 0;  // power save: hear every slot until then (ACKs, after a text)  // power applied by setPower (adaptive); 0 = `set power`
@@ -258,6 +259,17 @@ static void startTx(TxItem& it) {
     return;
   }
   s_idBlocked = false;
+  // Time beacons and net manager beacons go at full `set power` whatever the
+  // adaptive power: they are how a node that drove out of range finds the net
+  // again, and adaptive power only knows the nodes still heard (a bench full of
+  // boards a metre apart sends at the minimum). Other packets use s_powerNow.
+  {
+    uint8_t ty0 = it.len ? (it.buf[0] & 0x3F) : 0;
+    int8_t want = (ty0 == PKT_BEACON || ty0 == PKT_NET || !s_powerNow) ? g_settings.powerDbm : s_powerNow;
+    if (want < LORA_POWER_MIN) want = LORA_POWER_MIN;
+    if (want > LORA_POWER_MAX) want = LORA_POWER_MAX;
+    if (want != s_radioPower && s_radio.setOutputPower(chipDbm(want)) == RADIOLIB_ERR_NONE) s_radioPower = want;
+  }
   int64_t now = timebase::localUs();
   if (it.stampOffset >= 0 && it.stampOffset + 8 <= it.len) {
     int64_t endLocal = now + airtimeUs(it.len) + s_txLatencyUs;
@@ -363,7 +375,7 @@ static void applyPending() {
   if (p != -100) {
     s_pendingPower = -100;
     s_powerNow = (int8_t)p;
-    s_radio.setOutputPower(chipDbm(p));
+    if (s_radio.setOutputPower(chipDbm(p)) == RADIOLIB_ERR_NONE) s_radioPower = (int8_t)p;
     if (s_state != State::Tx) startRx();
   }
 }
@@ -932,6 +944,7 @@ static void boardRf() {
 }
 
 static int configLoRa(bool boot) {
+  s_radioPower = -100;
 #ifdef RADIO_SX1262
   // Sync word 0x12 maps to 0x1424 on the SX126x, which talks to SX127x private networks.
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,

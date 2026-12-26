@@ -51,7 +51,7 @@ h3{font-size:15px;margin:18px 0 6px;font-weight:800;display:flex;align-items:cen
 h3 small{font-weight:400;color:var(--mute);font-size:13px}
 .hint{color:var(--mute);font-size:14px;margin:6px 0}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center}
-nav div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;max-width:640px}
+nav div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;max-width:640px}
 nav button{border:0;border-radius:0;min-height:58px;font-size:14px;padding:0 4px;background:none;border-top:4px solid transparent}
 nav button[aria-selected=true]{border-top-color:var(--red)}
 nav b{display:inline-block;min-width:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;margin-left:4px}
@@ -162,6 +162,25 @@ dialog{border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:
 dialog .row{flex-direction:column;align-items:stretch}
 #nd .row{flex-direction:row}
 dialog::backdrop{background:#0008}
+/* range test */
+.rpick{margin:4px 0 8px}.rpick label{font-weight:700;font-size:14px}.rpick select{flex:1}
+.rbig{border-radius:8px;padding:10px 14px 12px;background:var(--card);color:var(--ink)}
+.rbig.good{background:var(--good-bg);color:#fff}.rbig.check{background:var(--warn-bg);color:#fff}.rbig.bad{background:var(--bad-bg);color:#fff}
+.rbig.lost{background:#000;color:#fff;outline:3px solid var(--red);outline-offset:-3px}
+.rbig .rk{display:flex;gap:8px;font-weight:800;font-size:18px}
+.rbig .rk #rAge{font-weight:600;font-size:14px;opacity:.9}
+.rbig .rv{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.rbig .rv b{font-size:64px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rbig .rv span{font-size:20px;font-weight:800}
+.rbig .rs{font-size:15px;margin-top:4px;opacity:.95;font-variant-numeric:tabular-nums}
+.rstrip{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));gap:1px;height:16px;margin:8px 0 2px}
+.rstrip i{background:var(--line)}.rstrip i.h{background:var(--ok)}.rstrip i.x{background:var(--red)}
+#rGraph{width:100%;height:220px;display:block;background:var(--card);border-radius:6px}
+.lg{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px}
+.lg.w{background:var(--ink)}.lg.o{background:var(--mute)}.lg.b{border:2px solid #1a73e8}.lg.m{background:var(--red);border-radius:0;width:4px}
+.bar{display:inline-block;width:64px;height:8px;background:var(--line);border-radius:4px;vertical-align:1px;margin-left:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink)}
+.bar.good i{background:var(--ok)}.bar.check i{background:var(--warn)}.bar.bad i{background:var(--red)}
 </style>
 </head>
 <body>
@@ -214,9 +233,35 @@ dialog::backdrop{background:#0008}
       <button id="bPos" class="sm">Ask pos</button>
       <label class="ck"><input type="checkbox" id="autoPos"> Every 60 s</label>
       <label class="ck"><input type="checkbox" id="trails" checked> Tracks</label>
+      <label class="ck"><input type="checkbox" id="rTrk" checked> Signal track</label>
     </div>
     <div id="map"><p class="hint" id="mapMsg">Loading the map…</p></div>
     <p class="hint" id="mapHint">Pins come from position reports (<code>[POS]</code> lines and <code>pos</code>). Tap a pin to text that node. Map tiles need internet; © OpenStreetMap contributors.</p>
+  </section>
+
+  <section id="t-range">
+    <div class="tools">
+      <button id="rGo" class="pri sm">Start range test</button>
+      <label class="ck"><input type="checkbox" id="rSnd"> Sound</label>
+      <label class="ck"><input type="checkbox" id="rAuto" checked> Start on connect</label>
+      <button id="rCsv" class="sm">Save CSV</button>
+      <button id="rClr" class="sm">Clear</button>
+    </div>
+    <div class="row rpick"><label for="rWho">Watching</label><select id="rWho"><option value="">The net manager</option></select></div>
+    <div id="rMain" class="rbig off" aria-live="polite">
+      <div class="rk"><span id="rCall">Not running</span><span class="grow"></span><span id="rAge"></span></div>
+      <div class="rv"><b id="rMar">–</b><span id="rWord">Start the test to see the signal</span></div>
+      <div class="rs" id="rSub"></div>
+    </div>
+    <div class="rstrip" id="rStrip" aria-label="Net manager beacons, newest on the right"></div>
+    <div class="tiles" id="rTiles"></div>
+    <h3>Signal <small id="rGl"></small><span class="grow"></span>
+      <select id="rSpan" class="sm" aria-label="Graph span"><option value="5">5 min</option><option value="15" selected>15 min</option><option value="60">1 h</option><option value="km">by distance</option></select></h3>
+    <canvas id="rGraph" height="220" aria-label="SNR over time"></canvas>
+    <p class="hint" id="rLeg"><span class="lg w"></span> watched node &nbsp;<span class="lg o"></span> other nodes &nbsp;<span class="lg b"></span> how it hears me &nbsp;<span class="lg m"></span> missed beacon. Below the red line packets can't be decoded.</p>
+    <h3>Everyone heard <small>margin here · how they hear me</small></h3>
+    <ul class="nodes" id="rList"></ul>
+    <p class="hint" id="rHint">Margin = SNR above the decode limit (SF7: −7.5 dB). Green 10 dB or more, amber 4–10, red under 4. The signal track is on the Map tab. Logging carries on with no internet; keep the screen on.</p>
   </section>
 
   <section id="t-cmd">
@@ -332,6 +377,7 @@ dialog::backdrop{background:#0008}
   <button role="tab" data-t="net" aria-selected="true">Net<b id="nOff"></b></button>
   <button role="tab" data-t="texts" aria-selected="false">Texts<b id="nNew"></b><small>text mode</small></button>
   <button role="tab" data-t="map" aria-selected="false">Map</button>
+  <button role="tab" data-t="range" aria-selected="false">Range<b id="nRng"></b></button>
   <button role="tab" data-t="cmd" aria-selected="false"><span id="tabCmd">Tools</span><small>command mode</small></button>
   <button role="tab" data-t="log" aria-selected="false">Log</button>
 </div></nav>
@@ -558,6 +604,35 @@ class DemoLink {
       return '# drive survey: 127 channels 902.3-927.5 MHz + out-of-band probes (cell 871-892, paging 929-932 MHz), a row every 5 s, busy above -90 dBm.\r\n# Not transmitting meanwhile (this node is off the net). survey off to stop.\r\nuptime_s,utc,lat,lon,alt_m,speed_kmh,sats,sweeps,floor_dbm,floor_min_dbm,floor_max_dbm,avg_dbm,peak_dbm,busy_ch,channels,busy_pct,worst_mhz,worst_avg_dbm,cell_dbm,paging_dbm\r\n';
     }
     if (l === 'survey off') { clearInterval(this.sv); return '# drive survey off after some rows; back on the net.\r\n'; }
+    if (/^range (on|off)$/.test(l)) {
+      clearInterval(this.rg);
+      if (l.endsWith('on')) {
+        // A car drives out from home to about 3.5 km and back over 6 minutes. W6MRR-9 (manager, 22 dBm
+        // rooftop) fades and drops out at the far end; KD2ABC sends at 2 dBm and goes first.
+        let f = 0; const t0 = Date.now(), h = [37.129, -122.128];
+        this.rg = setInterval(() => {
+          f++;
+          const a = (Date.now() - t0) / 1000, d = 250 + 3300 * (1 - Math.cos(a / 180 * Math.PI)) / 2;
+          const lat = h[0] + d / 111000 * 0.8, lon = h[1] + d / 88000 * 0.6, fade = () => (Math.random() - .5) * 8;
+          const pl = d0 => 20 + 32 * Math.log10(d0);                       // path loss over the d
+          const sig = (tx, extra) => tx - pl(d) - extra + fade(), floor = -112 + Math.random() * 2;
+          const pkt = (call, tx, extra, type) => {
+            const sgl = sig(tx, extra), snr = Math.min(12, sgl - floor);
+            if (snr < -8) return false;
+            this.async(`$RX,${call},${type},${Math.round(Math.max(sgl, floor))},${snr.toFixed(1)},${tx},${(f * 37) % 127}`);
+            return true;
+          };
+          const b = pkt('W6MRR-9', 22, 13, 4);
+          if (f % 3 === 0) pkt('KD2ABC', 2, 6, 7);
+          if (f % 10 === 0) pkt('KJ7XYZ', 14, 18, 9);
+          this.miss = b ? 0 : (this.miss || 0) + 1;
+          this.async(`$FR,m,${b ? 1 : 0},${this.miss},22,${lat.toFixed(6)},${lon.toFixed(6)},${d < 3400 && d > 300 ? 52 : 18},11,W6MRR-9`);
+          if (f % 20 === 7) { const sb = Math.min(12, sig(22, 17) + 112); if (sb > -8) this.async(`$BY,W6MRR-9,${Math.round(sig(22, 17))},${sb.toFixed(1)},${sb > 0 ? 100 : 80}`); }
+        }, 960);
+        return 'Range feed: on ($RX heard, $BY heard by, $FR each frame)\r\n';
+      }
+      return 'Range feed: off\r\n';
+    }
     if (/^test (on|off)$/.test(l)) return l.endsWith('on') ? "Test mode on. Type 'test off' to stop, 'stats' for a summary.\r\n" : 'Test mode off.\r\n';
     return `(demo node: '${l}' is not simulated)\r\n`;
   }
@@ -576,7 +651,7 @@ class DemoLink {
       this.emit(out + (this.mode === 'text' ? 'text> ' : '> '));
     }
   }
-  async close() { clearInterval(this.timer); clearInterval(this.sv); clearInterval(this.ptimer); clearTimeout(this.gtimer); }
+  async close() { clearInterval(this.rg); clearInterval(this.timer); clearInterval(this.sv); clearInterval(this.ptimer); clearTimeout(this.gtimer); }
 }
 
 /* ---------- state ---------- */
@@ -654,6 +729,7 @@ function handleLine(line) {
     if (cur && pm[2].trim() === cur.c) cur.echoed = true;
   }
   if (line === '') return;
+  if (/^\$(RX|BY|FR),/.test(line)) { rangeLine(line); return; }   // range feed: kept in the range log, not the log view
   if (!kind && /^! /.test(line)) kind = 'e';
   const quiet = (!pm && cur && cur.echoed && !cur.show && !ASYNC.test(line)) || (Date.now() < modeQuiet && !ASYNC.test(line));
   addLog(line, kind, quiet || (pm && cur && !cur.show && cur.c === pm[2].trim()));
@@ -675,6 +751,8 @@ function parse(l) {
   if (/^Text mode\./.test(l)) setMode('text');
   else if (/^Back to command mode/.test(l)) setMode('cmd');
   if ((m = l.match(/^FH-TDMA LoRa node (\S+), net (\S+), (\S+)/))) { st.fw = m[1]; setNet(m[2]); myCall = m[3]; }
+  if (/^Unknown command 'range'/.test(l)) { rng.basic = true; rdraw(); }            // firmware before 0.36.1
+  if ((m = l.match(/^Radio:\s+SF(\d+)/))) st.sf = +m[1];
   // who table
   if (/^name\s+addr\s+slot\s+role/.test(l)) { endTables(); whoRows = []; return; }
   if (whoRows) {
@@ -848,6 +926,7 @@ function applyStats(rows) {
     n.stats = r; n.statsAt = now;
     heard(n, now - r.heard * 1000);
   }
+  if (rng.running && rng.basic) rangeFromStats(rows);
   redraw();
 }
 function cell(s) {
@@ -868,6 +947,7 @@ function applyLinks(t) {
     n.lkNet = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : null;
     n.lkAt = now;
   }
+  if (rng.running && rng.basic) rangeFromLinks();
   redraw();
 }
 
@@ -1398,6 +1478,7 @@ async function useLink(l) {
   await sendRaw('\r');                             // reprints the prompt, which tells the mode
   await sleep(400);
   refreshAll();
+  if (rng.running || $('rAuto').checked) { rng.running = true; drawRangeBtn(); cmd('range on', false); }  // the feed stops when the board restarts
 }
 async function disconnect() { const l = link; lost(); await l?.close(); addLog('page: disconnected', 'x'); }
 
@@ -1586,6 +1667,7 @@ function drawMap() {
     mk.pin.setPopupContent(popupHtml(call, p));
     mk.line.setLatLngs($('trails').checked ? p.track : []).setStyle({ color: col });
   }
+  drawTrack();
   if (!fitted && Object.keys(posns).length) { fitted = true; fitAll(); }
 }
 function fitAll() {
@@ -1598,6 +1680,7 @@ function fitAll() {
 function textTo(call) { $('to').value = call; $('to').onchange(); tab('texts'); $('txt').focus(); }
 $('bFit').onclick = fitAll;
 $('trails').onchange = drawMap;
+$('rTrk').onchange = drawTrack;
 $('bPos').onclick = () => cmd('pos');
 let posTimer = null;
 $('autoPos').onchange = e => { clearInterval(posTimer); if (e.target.checked) posTimer = setInterval(() => { if (link && mode === 'cmd') cmd('pos', false); }, 60000); };
@@ -1620,6 +1703,315 @@ $('bMe').onclick = () => {
   $('bMe').classList.add('act');
 };
 
+/* ---------- range test (firmware `range on`: $RX / $BY / $FR lines, see src/rangelog.h) ---------- */
+// Older firmware has no `range` command: basic mode polls `stats` and `links` instead.
+const RLS = 'fhtdma.range';
+const rng = { running: false, basic: false, rows: [], nodes: {}, frames: [], track: [], mgr: '', me: null, myDbm: null,
+  lost: false, lostSince: 0, lastLostTone: 0, saved: 0, far: {} };
+const RHEAD = 'time,kind,call,type,rssi_dbm,snr_db,margin_db,their_dbm,channel,beacon,missed_run,my_dbm,lat,lon,kmh,pos_from,dist_m,heard_pct';
+const sfLimit = () => ({ 5: -2.5, 6: -5, 7: -7.5 })[st.sf || 7] ?? -7.5;   // SNR where SX126x/SX127x stop decoding
+const margin = snr => snr == null || !isFinite(snr) ? null : Math.round((snr - sfLimit()) * 10) / 10;
+const mLvl = m => m == null ? null : m >= 10 ? 0 : m >= 4 ? 1 : 2;
+const lostS = () => Math.max(6, 3 * frameS());
+const sgn = v => (v > 0 ? '+' : '') + v;
+function rnode(call) { return rng.nodes[call] || (rng.nodes[call] = { call, t: 0, cnt: 0, hist: [], by: null, tx: null }); }
+function watched() {
+  const w = $('rWho').value;
+  if (w) return w;
+  if (rng.mgr && rng.mgr !== myCall) return rng.mgr;
+  const m = Object.values(roster).find(n => n.role === 'manager' && n.call !== myCall);
+  if (m) return m.call;
+  // No manager known (this node manages): the node heard most often.
+  return Object.values(rng.nodes).sort((a, b) => b.cnt - a.cnt)[0]?.call || '';
+}
+// Where we are: this board's GPS ($FR), else the phone's location.
+function here() {
+  const now = Date.now();
+  if (rng.me && now - rng.me.t < 10000) return rng.me;
+  if (phone) return { lat: phone.lat, lon: phone.lon, kmh: null, src: 'phone' };
+  return null;
+}
+function distTo(call, h) {
+  const p = posns[call];
+  return h && p ? dist(h.lat, h.lon, p.lat, p.lon) : null;
+}
+function rec(o) {
+  const h = here(), d = o.call ? distTo(o.call, h) : null;
+  const f = v => v == null || (typeof v === 'number' && !isFinite(v)) ? '' : v;
+  rng.rows.push([new Date().toISOString(), o.k, f(o.call), f(o.type), f(o.rssi), f(o.snr), f(margin(o.snr)), f(o.tx), f(o.ch), f(o.b),
+    f(o.missed), f(rng.myDbm), h ? h.lat.toFixed(6) : '', h ? h.lon.toFixed(6) : '', h ? f(h.kmh) : '', h ? h.src : '', d == null ? '' : Math.round(d), f(o.pct)].join(','));
+  if (rng.rows.length > 40000) rng.rows.splice(0, 5000);
+  return d;
+}
+function heardFrom(call, rssi, snr, tx, extra) {
+  const now = Date.now(), n = rnode(call);
+  Object.assign(n, { t: now, rssi, snr }); n.cnt++;
+  if (tx != null) n.tx = tx;
+  n.hist.push([now, snr, distTo(call, here())]);
+  if (n.hist.length > 4000) n.hist.splice(0, 500);
+  const d = rec(Object.assign({ k: 'RX', call, rssi, snr, tx }, extra));
+  if (d != null && (!rng.far[call] || d > rng.far[call])) rng.far[call] = d;
+  if (call === watched()) {
+    if (rng.lost) { rng.lost = false; tone(880, 90); setTimeout(() => tone(1320, 120), 110); }
+    const m = margin(snr);
+    tone(300 + Math.max(0, Math.min(25, m)) * 48, 45, .12);
+  }
+}
+function rangeLine(l) {
+  const f = l.split(','), k = f[0].slice(1), now = Date.now();
+  if (k === 'FR') {
+    const [, role, b, missed, dbm, lat, lon, kmh, sats, mgr] = f;
+    rng.myDbm = +dbm; rng.role = role;
+    if (mgr && role !== 'M') rng.mgr = mgr;
+    if (role === 'M') rng.mgr = '';
+    if (lat !== '' && lat != null) rng.me = { lat: +lat, lon: +lon, kmh: +kmh, sats: +sats, t: now, src: 'board' };
+    const bb = b === '1' ? 1 : b === '0' ? 0 : -1;
+    rng.frames.push({ t: now, b: bb });
+    if (rng.frames.length > 600) rng.frames.splice(0, 100);
+    rec({ k: 'FR', call: rng.mgr || null, b: bb, missed: +missed });
+    trackPoint();
+  } else if (k === 'RX' && f.length >= 7) {
+    heardFrom(f[1], +f[3], +f[4], f[5] === '' ? null : +f[5], { type: +f[2], ch: +f[6] });
+  } else if (k === 'BY' && f.length >= 5) {
+    const n = rnode(f[1]);
+    n.by = { rssi: +f[2], snr: +f[3], pct: f[4] === '' ? null : +f[4], t: now };
+    n.byHist = n.byHist || []; n.byHist.push([now, +f[3], distTo(f[1], here())]);
+    rec({ k: 'BY', call: f[1], rssi: +f[2], snr: +f[3], pct: n.by.pct });
+  }
+  if (!rng.running && k !== 'BY') { rng.running = true; drawRangeBtn(); }
+  rdraw();
+}
+// Basic mode (firmware without `range`): a stats row whose rx count went up was heard.
+function rangeFromStats(rows) {
+  for (const r of rows) {
+    if (!r.call || r.call === myCall) continue;
+    const n = rnode(r.call);
+    if (n.lastRx != null && r.rx > n.lastRx && r.heard <= 6) heardFrom(r.call, r.rssi, r.snr, null, { type: 'stats' });
+    n.lastRx = r.rx;
+  }
+  const m = (st.power || '').match(/^(-?\d+) dBm/);
+  if (m) rng.myDbm = +m[1];
+  trackPoint();
+  rdraw();
+}
+function rangeFromLinks() {
+  for (const n of Object.values(roster)) if (n.lkOut && rng.nodes[n.call]) {
+    const r = rng.nodes[n.call];
+    if (!r.by || r.by.snr !== n.lkOut.snr || r.by.pct !== n.lkOut.pct) {
+      r.by = Object.assign({ t: Date.now() }, n.lkOut);
+      (r.byHist = r.byHist || []).push([Date.now(), n.lkOut.snr, distTo(n.call, here())]);
+      rec({ k: 'BY', call: n.call, rssi: n.lkOut.rssi, snr: n.lkOut.snr, pct: n.lkOut.pct });
+    }
+  }
+}
+// The signal track on the map: a dot every 15 m, coloured by the watched node's margin.
+function trackPoint() {
+  const h = here();
+  if (!h) return;
+  const w = rnode(watched() || '?'), fresh = Date.now() - w.t < lostS() * 1000;
+  const lvl = fresh ? mLvl(margin(w.snr)) : 3;
+  const last = rng.track[rng.track.length - 1];
+  if (last && dist(last.lat, last.lon, h.lat, h.lon) < 15 && last.lvl === lvl) return;
+  rng.track.push({ lat: h.lat, lon: h.lon, lvl, m: fresh ? margin(w.snr) : null, call: w.call, t: Date.now() });
+  if (rng.track.length > 8000) rng.track.splice(0, 1000);
+  drawTrack();
+}
+let trackLayer = null, trackN = 0;
+function drawTrack() {
+  if (!map) return;
+  if (!trackLayer) trackLayer = L.layerGroup().addTo(map);
+  if (!$('rTrk').checked) { trackLayer.clearLayers(); trackN = 0; return; }
+  if (trackN > rng.track.length) { trackLayer.clearLayers(); trackN = 0; }
+  const col = ['#0a7a3d', '#a35a00', '#e4002b', '#000'];
+  for (; trackN < rng.track.length; trackN++) {
+    const p = rng.track[trackN];
+    L.circleMarker([p.lat, p.lon], { radius: p.lvl === 3 ? 6 : 5, weight: p.lvl === 3 ? 2 : 0, color: '#fff', fillColor: col[p.lvl], fillOpacity: .9 })
+      .bindTooltip(`${new Date(p.t).toTimeString().slice(0, 8)} ${p.call}: ${p.m == null ? 'not heard' : sgn(p.m) + ' dB margin'}`).addTo(trackLayer);
+  }
+}
+/* sound: a short beep per packet from the watched node, higher = stronger; a low tone every 4 s while it is lost */
+let actx = null;
+function tone(f, ms, vol = .15) {
+  if (!rng.sound) return;
+  try {
+    actx = actx || new AudioContext();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + ms / 1000);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + ms / 1000 + .02);
+  } catch (e) {}
+}
+setInterval(() => {
+  if (!rng.running) return;
+  const w = watched(), n = rng.nodes[w], now = Date.now();
+  const gone = !n || now - n.t > lostS() * 1000;
+  if (gone && !rng.lost && n) { rng.lost = true; rng.lostSince = n.t; tone(220, 500); rng.lastLostTone = now; }
+  else if (gone && rng.lost && now - rng.lastLostTone > 4000) { tone(180, 300); rng.lastLostTone = now; }
+  if (now - rng.saved > 15000) rangeSave();
+  $('nRng').textContent = rng.lost ? '!' : '';
+  rdraw();
+}, 1000);
+let basicT = 0;
+setInterval(() => {
+  if (!rng.running || !rng.basic || !link || pending || fw.busy) return;
+  cmd('stats', false);
+  if (basicT++ % 12 === 0) { cmd('links', false); cmd('status', false); }
+}, 5000);
+function rangeSave() {
+  rng.saved = Date.now();
+  for (let i = 0; i < 4; i++) {
+    try { localStorage.setItem(RLS, rng.rows.join('\n')); return; }
+    catch (e) { rng.rows.splice(0, Math.ceil(rng.rows.length / 4)); }
+  }
+}
+function rangeLoad() {
+  try { const s = localStorage.getItem(RLS); if (s) rng.rows = s.split('\n'); } catch (e) {}
+}
+
+let rdrawT = null;
+function rdraw() { if (!rdrawT) rdrawT = setTimeout(() => { rdrawT = null; if (curTab === 'range') drawRange(); }, 200); }
+function drawRangeBtn() {
+  $('rGo').textContent = rng.running ? 'Stop range test' : 'Start range test';
+  $('rGo').classList.toggle('pri', !rng.running);
+}
+function fillWho() {
+  const sel = $('rWho'), have = new Set([...sel.options].map(o => o.value));
+  const calls = new Set([...Object.keys(rng.nodes), ...Object.keys(roster)].filter(c => c && c !== myCall && !/^id /.test(c)));
+  for (const c of [...calls].sort()) if (!have.has(c)) sel.add(new Option(c, c));
+  sel.options[0].text = rng.mgr ? `The net manager (${rng.mgr})` : 'The net manager';
+}
+function drawRange() {
+  fillWho();
+  $('nRng').textContent = rng.running && rng.lost ? '!' : '';
+  const now = Date.now(), w = watched(), n = rng.nodes[w];
+  const fresh = n && now - n.t < lostS() * 1000, m = fresh ? margin(n.snr) : null, lvl = mLvl(m);
+  const box = $('rMain');
+  box.className = 'rbig ' + (!rng.running && !n ? 'off' : !fresh ? 'lost' : LVL[lvl]);
+  $('rCall').textContent = w ? `${w}${w === rng.mgr ? ' · manager' : ''}` : rng.running ? 'Waiting for the net' : 'Not running';
+  $('rAge').textContent = n && n.t ? `heard ${ago(n.t)}` : '';
+  if (!n) {
+    $('rMar').textContent = '–';
+    $('rWord').textContent = rng.running ? 'Nothing heard yet' : 'Start the test to see the signal';
+    $('rSub').textContent = rng.basic ? 'Basic mode: this firmware has no range feed (0.36.1 and later), readings every 5 s from stats.'
+      : rng.running ? '' : 'Connect and start before you drive off: the page only sees what happens while it is connected.';
+  } else {
+    $('rMar').textContent = fresh ? `${sgn(Math.round(m))} dB` : 'LOST';
+    $('rWord').textContent = fresh ? ['margin, good', 'margin, weak', 'margin, at the edge'][lvl] : `for ${Math.round((now - n.t) / 1000)} s`;
+    const d = distTo(w, here());
+    $('rSub').textContent = [`RSSI ${Math.round(n.rssi)} dBm`, `SNR ${sgn(n.snr)} dB`, n.tx != null ? `it sends ${n.tx} dBm` : '',
+      d != null ? fmtD(d) + ' away' : '', rng.far[w] ? `farthest ${fmtD(rng.far[w])}` : ''].filter(Boolean).join(' · ');
+  }
+  // Beacon strip: the last 60 frames.
+  const fr = rng.frames.slice(-60);
+  $('rStrip').innerHTML = '<i></i>'.repeat(60 - fr.length) + fr.map(x => `<i class="${x.b === 1 ? 'h' : x.b === 0 ? 'x' : ''}"></i>`).join('');
+  // Tiles.
+  const t = [];
+  const by = n && n.by;
+  if (by) { const bm = margin(by.snr), old = now - by.t > 150000; t.push(tile('It hears me', `${sgn(Math.round(bm))} dB`, `SNR ${sgn(by.snr)} dB${by.pct != null ? `, ${by.pct}% of my packets` : ''}, ${ago(by.t)}${old ? ' (old)' : ''}`, old ? null : mLvl(bm))); }
+  else t.push(tile('It hears me', '–', rng.basic ? 'from links, about once a minute' : 'from its link report, about once a minute', null));
+  const pw = rng.myDbm, maxPw = (st.power || '').match(/max (-?\d+)/);
+  t.push(tile('Power', `me ${pw ?? '?'} · it ${n && n.tx != null ? n.tx : '?'} dBm`,
+    (maxPw ? `my max ${maxPw[1]} dBm` : '') + (n && n.tx != null && n.tx < 10 ? ' · it sends low: set power 22 on it' : ''),
+    (pw != null && pw < 10) || (n && n.tx != null && n.tx < 10) ? 1 : 0));
+  const f60 = fr.filter(x => x.b >= 0), miss = f60.filter(x => x.b === 0).length;
+  if (!rng.basic) t.push(tile('Beacons', f60.length ? `${f60.length - miss} of ${f60.length}` : '–', rng.role === 'M' ? 'this node is the manager' : `missed in the last ${f60.length} frames: ${miss}`, f60.length ? (miss === 0 ? 0 : miss < 6 ? 1 : 2) : null));
+  const h = here();
+  t.push(tile('Position', h ? (h.src === 'board' ? `board GPS${h.sats ? `, ${h.sats} sats` : ''}` : 'phone location') : 'none',
+    h ? `${h.lat.toFixed(5)}, ${h.lon.toFixed(5)}${h.kmh != null ? `, ${Math.round(h.kmh)} km/h` : ''}` : 'no board GPS fix; tap My phone on the Map tab', h ? 0 : 1));
+  if (n && n.snr != null && n.snr > 0) t.push(tile('Noise here', `${Math.round(n.rssi - n.snr)} dBm`, 'RSSI minus SNR; quiet is −115 or lower', n.rssi - n.snr > -105 ? 1 : 0));
+  $('rTiles').innerHTML = t.join('');
+  // Everyone heard.
+  const list = Object.values(rng.nodes).filter(x => x.call !== myCall).sort((a, b) => b.t - a.t);
+  $('rList').innerHTML = list.map(x => {
+    const fr2 = now - x.t < lostS() * 1000, xm = fr2 ? margin(x.snr) : null, bm = x.by ? margin(x.by.snr) : null;
+    const bar = (v, l) => `<span class="bar ${v == null ? '' : LVL[l]}"><i style="width:${v == null ? 0 : Math.max(4, Math.min(100, v * 4))}%"></i></span>`;
+    return `<li data-call="${esc(x.call)}" class="${fr2 ? 'on' : 'off'}"><span class="st"></span><span class="c">${esc(x.call)}${x.call === rng.mgr ? '<small>manager</small>' : ''}${x.call === w ? '<small>watching</small>' : ''}</span>` +
+      `<span class="r">${xm == null ? 'lost' : sgn(Math.round(xm)) + ' dB'}${bar(xm, mLvl(xm))}</span>` +
+      `<span class="d">heard ${ago(x.t)}, ${x.cnt} packets${x.tx != null ? `, sends ${x.tx} dBm` : ''}${x.by ? ` · hears me ${sgn(Math.round(bm))} dB${x.by.pct != null ? ` (${x.by.pct}%)` : ''}` : ''}${rng.far[x.call] ? ` · farthest ${fmtD(rng.far[x.call])}` : ''}</span></li>`;
+  }).join('') || '<li class="off"><span class="st"></span><span class="c">Nobody heard yet</span></li>';
+  drawGraph();
+}
+function drawGraph() {
+  const cv = $('rGraph'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  // Theme colours as the browser resolved them (canvas can't read light-dark()).
+  const ink = getComputedStyle(document.body).color, mute = getComputedStyle($('rLeg')).color;
+  const line = getComputedStyle(document.querySelector('.rstrip i') || document.body).backgroundColor;
+  const span = $('rSpan').value, byKm = span === 'km', now = Date.now(), lim = sfLimit();
+  const L0 = 34, R0 = 8, T0 = 8, B0 = 22, pw = W - L0 - R0, ph = H - T0 - B0;
+  const yMin = -20, yMax = 15, Y = v => T0 + ph * (1 - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin));
+  const w = watched(), nodes = Object.values(rng.nodes);
+  let x0, x1;
+  if (byKm) {
+    const ds = nodes.flatMap(n => n.hist.map(h => h[2])).filter(d => d != null);
+    x0 = 0; x1 = Math.max(1000, ...ds) * 1.05;
+  } else { x1 = now; x0 = now - +span * 60000; }
+  const X = v => L0 + pw * (v - x0) / (x1 - x0);
+  // Below the decode limit: red tint. Grid every 5 dB.
+  g.fillStyle = 'rgba(228,0,43,.12)'; g.fillRect(L0, Y(lim), pw, Y(yMin) - Y(lim));
+  g.font = '11px system-ui,sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'right';
+  for (let v = yMin; v <= yMax; v += 5) {
+    g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); g.moveTo(L0, Y(v)); g.lineTo(L0 + pw, Y(v)); g.stroke();
+    g.fillStyle = mute; g.fillText(sgn(v), L0 - 4, Y(v));
+  }
+  g.strokeStyle = '#e4002b'; g.lineWidth = 2; g.beginPath(); g.moveTo(L0, Y(lim)); g.lineTo(L0 + pw, Y(lim)); g.stroke();
+  g.setLineDash([4, 4]); g.strokeStyle = mute; g.lineWidth = 1; g.beginPath(); g.moveTo(L0, Y(lim + 10)); g.lineTo(L0 + pw, Y(lim + 10)); g.stroke(); g.setLineDash([]);
+  g.textAlign = 'left'; g.fillStyle = '#e4002b'; g.fillText('decode limit', L0 + 4, Y(lim) + 9);
+  // x labels
+  g.fillStyle = mute; g.textBaseline = 'top'; g.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) {
+    const v = x0 + (x1 - x0) * i / 4;
+    g.fillText(byKm ? fmtD(v) : i === 4 ? 'now' : `−${Math.round((x1 - v) / 60000)} min`, Math.max(L0 + 14, Math.min(L0 + pw - 14, X(v))), T0 + ph + 5);
+  }
+  g.save(); g.beginPath(); g.rect(L0, T0, pw, ph); g.clip();
+  const xOf = h => byKm ? (h[2] == null ? null : X(h[2])) : X(h[0]);
+  // Missed beacons: red ticks along the bottom (time view).
+  if (!byKm) { g.fillStyle = '#e4002b'; for (const f of rng.frames) if (f.b === 0 && f.t >= x0) g.fillRect(X(f.t) - 1, T0 + ph - 10, 2.5, 10); }
+  for (const pass of [0, 1]) for (const n of nodes) {
+    if ((n.call === w) !== !!pass) continue;
+    g.fillStyle = pass ? ink : mute; g.globalAlpha = pass ? 1 : .55;
+    const r = pass ? 2.6 : 1.8;
+    for (const h of n.hist) { if (!byKm && h[0] < x0) continue; const x = xOf(h); if (x == null) continue; g.beginPath(); g.arc(x, Y(h[1]), r, 0, 7); g.fill(); }
+    if (pass && n.byHist) {
+      g.strokeStyle = '#1a73e8'; g.lineWidth = 2;
+      for (const h of n.byHist) { if (!byKm && h[0] < x0) continue; const x = xOf(h); if (x == null) continue; g.beginPath(); g.arc(x, Y(h[1]), 4.5, 0, 7); g.stroke(); }
+    }
+  }
+  g.restore(); g.globalAlpha = 1;
+  g.textAlign = 'right'; g.textBaseline = 'top'; g.fillStyle = mute; g.fillText('SNR dB', L0 + pw - 4, T0 + 2);
+  $('rGl').textContent = w ? `${w}` : '';
+}
+async function rangeStart() {
+  if (!link) return showErr('Connect to the board in the car first.');
+  if (rng.rows.length && await ask(`Start a new range test? ${rng.rows.length} rows are kept until you Clear (Save CSV first if you want them).`, ['Start', 'Cancel'], 0) !== 0) return;
+  rng.running = true; rng.basic = false; drawRangeBtn();
+  if (!$('wake').checked) { $('wake').checked = true; $('wake').onchange({ target: $('wake') }); }
+  cmd('range on', false); cmd('status', false); cmd('who', false); cmd('pos', false);
+  // No GPS fix on the board after a few seconds: use the phone's location.
+  setTimeout(() => { if (rng.running && !(rng.me && Date.now() - rng.me.t < 10000) && watchId == null && navigator.geolocation) $('bMe').onclick(); }, 6000);
+  rdraw();
+}
+function rangeStop() { rng.running = false; drawRangeBtn(); if (link && !rng.basic) cmd('range off', false); rangeSave(); rdraw(); }
+$('rGo').onclick = () => rng.running ? rangeStop() : rangeStart();
+$('rSnd').onchange = e => { rng.sound = e.target.checked; if (rng.sound) { actx = actx || new AudioContext(); actx.resume?.(); tone(660, 80); } };
+$('rWho').onchange = () => { rng.lost = false; rdraw(); drawRange(); };
+$('rSpan').onchange = drawGraph;
+$('rCsv').onclick = () => {
+  if (!rng.rows.length) { ask('Nothing logged yet. Start a range test first.', ['OK'], 0); return; }
+  download(RHEAD + '\n' + rng.rows.join('\n') + '\n', 'text/csv', 'fhtdma-range');
+};
+$('rClr').onclick = async () => {
+  if (await ask(`Clear the range test? ${rng.rows.length} rows and the signal track are dropped.`, ['Clear', 'Cancel'], 0) !== 0) return;
+  rng.rows = []; rng.nodes = {}; rng.frames = []; rng.track = []; rng.far = {}; rangeSave(); drawTrack(); drawRange();
+};
+$('rList').onclick = e => { const li = e.target.closest('li[data-call]'); if (li) { $('rWho').value = li.dataset.call; $('rWho').onchange(); } };
+window.addEventListener('resize', () => { if (curTab === 'range') drawGraph(); });
+rangeLoad();
+drawRangeBtn();
+try { $('rAuto').checked = localStorage.getItem('fhtdma.rangeAuto') !== '0'; } catch (e) {}
+$('rAuto').onchange = e => { try { localStorage.setItem('fhtdma.rangeAuto', e.target.checked ? '1' : '0'); } catch (x) {} };
+
 function tab(t) {
   curTab = t;
   if (link && mode !== '?' && mode !== wantMode()) syncMode();
@@ -1627,6 +2019,7 @@ function tab(t) {
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('cur', s.id === 't-' + t));
   if (t === 'texts') { unread = 0; $('nNew').textContent = ''; window.scrollTo(0, document.body.scrollHeight); }
   if (t === 'log') follow();
+  if (t === 'range') drawRange();
   if (t === 'map') loadMap()?.then(() => { map.invalidateSize(); if (link && mode === 'cmd' && !Object.keys(posns).length) cmd('pos', false); });
 }
 document.querySelectorAll('nav [data-t]').forEach(b => b.onclick = () => tab(b.dataset.t));

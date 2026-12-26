@@ -23,6 +23,8 @@ inline bool dec(uint8_t v, int8_t& dbm) {
 void onHeard(uint8_t src, uint8_t powerByte, float rssi, float snr);
 void loop();          // main loop, about once a second
 int8_t nowDbm();      // power in use (what we advertise)
+// Power src said it sends with, from its last packet that carried it (10 min).
+bool peerDbm(uint8_t src, int8_t& dbm);
 void printStatus(Print& out);
 
 }  // namespace apc
