@@ -2,6 +2,7 @@
 #include "bridge.h"
 #include "config.h"
 #include "net.h"
+#include "rangelog.h"
 #include "radio.h"
 #include "settings.h"
 #include <string.h>
@@ -133,6 +134,7 @@ void onReport(uint8_t src, const uint8_t* p, size_t plen) {
   for (int i = 0; i < n && r->n < MAX_ENTRIES; i++) {
     const uint8_t* q = p + HEADER_LEN + 4 * i;
     r->e[r->n++] = Entry{q[0], q[1], (int8_t)q[2], q[3]};
+    if (q[0] == net::myAddr() && q[0] != ADDR_NONE) rangelog::onHeardBy(src, -(float)q[1], (int8_t)q[2] / 4.0f, q[3]);
     added++;
   }
   toBridge(src, part, parts, first, added);

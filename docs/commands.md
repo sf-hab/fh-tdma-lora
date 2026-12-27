@@ -33,7 +33,8 @@ survey on [s] [chan] drive survey: noise on every channel + GPS position as CSV,
 survey off           end the drive survey (docs/noise-survey.md)
 set band <band>      915 (Part 15) | 33cm | 70cm (Part 97), reboot to apply [915]
 set power <dBm>      maximum TX power: 2..17 (SX1276/78) or -9..22 (SX1262) [2]
-set apc on|off       adaptive TX power, never above set power [on]
+set apc on|off       adaptive TX power, never above set power [on]; full power while any
+                     node of the net has not been heard for 60 s (it may have moved away)
 set apcmargin <dB>   adaptive power: margin above sensitivity, 5-40 [15]
 set sf 7|6|5         spreading factor; 6/5 SX1262 boards only, shorter range [7]
 set bw 125|62.5      bandwidth kHz; 62.5 only at sf 5 (about 3 dB more range) [125]
@@ -80,6 +81,10 @@ help [group]         command list; help network|radio|messaging|gps|diagnostics 
 set                  all current settings
 stats [reset]        per-node packet counts, loss, RSSI, time error; failed retunes; packets by type
 test on|off          ping in every own slot (hop on) or every interval (hop off)
+range on|off         range test feed for the phone page's Range tab (not saved, off at boot):
+                     $RX,<call>,<type>,<rssi>,<snr>,<its dBm>,<channel>  every packet heard
+                     $BY,<call>,<rssi>,<snr>,<pct>  a link report says how <call> hears us
+                     $FR,<role>,<beacon 1|0|->,<missed>,<my dBm>,<lat>,<lon>,<km/h>,<sats>,<manager>  each frame
 set interval <ms>    test ping interval when hop is off
 set powersave on|off tracker: radio sleeps in unneeded slots, CPU 80 MHz, OLED off,
                      GPS power save (not in time mode gps) [off]

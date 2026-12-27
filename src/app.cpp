@@ -1,4 +1,5 @@
 #include "app.h"
+#include "rangelog.h"
 #include "audio.h"
 #include "voice.h"
 #include "config.h"
@@ -6,7 +7,7 @@
 #include "radio.h"
 #include "settings.h"
 #include "terminal.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "boardid.h"
 #include "timebase.h"
 #include "timesrc.h"
@@ -91,9 +92,14 @@ static void onRx(const uint8_t* data, size_t len, const radio::RxInfo& info) {
   if (addrReal && me != ADDR_NONE && h.src == me && h.type != PKT_JOIN &&
       (s_lastDupWarnMs == 0 || millis() - s_lastDupWarnMs > 30000)) {  // at most every 30 s
     s_lastDupWarnMs = millis();
-    const char* other = net::nameFor(h.src);
-    terminal::printAsync("! Heard another node (%s) using my ID %u.%s", other ? other : "call unknown", h.src,
-                         g_settings.netMode == NetMode::Static ? " Give each node its own ID." : "");
+    // The sender has our address, so a lookup by address would name this node
+    // itself: don't name it.
+    if (g_settings.netMode == NetMode::Static)
+      terminal::printAsync("! Heard another node using my ID %u. Give each node its own ID.", h.src);
+    else
+      terminal::printAsync("! Heard a node of another %s net using my address %u: two nets on this call, on "
+                           "different time. They join when one net's scout hears the other's time source.",
+                           g_settings.call, h.src);
   }
   if (h.src == ADDR_NONE) return;  // JOIN from a node without an address
   NodeStats& n = s_stats[h.src];
@@ -167,6 +173,7 @@ static void onRx(const uint8_t* data, size_t len, const radio::RxInfo& info) {
     default:
       break;
   }
+  rangelog::onPacket(h.src, h.type, info.rssi, info.snr, info.channel);
 }
 
 // Builds packets for the radio task (runs on core 0).

@@ -29,6 +29,7 @@ namespace net {
 Role role() { return g_role; }
 int memberCount() { return g_members; }
 uint32_t permId() { return 0x50000000; }
+uint8_t myAddr() { return 1; }
 static uint32_t g_ourNetId = 0;  // a node listed in our directory
 bool onOurNet(uint32_t id) { return id && id == g_ourNetId; }
 void restart() { restarts++; }

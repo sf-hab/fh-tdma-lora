@@ -5,13 +5,15 @@
 #   .\upload_all.ps1 -Ports COM3,COM5     # only these ports
 #   .\upload_all.ps1 -Env lora32_v21      # build for USB-serial boards (default heltec_v3)
 #   .\upload_all.ps1 -XiaoEnv xiao_s3_wio # build for native-USB XIAO boards (default xiao_s3_wio_voice)
+#   .\upload_all.ps1 -RakEnv rak3401_1w   # build for RAK WisBlock boards (default rak4631)
 #   .\upload_all.ps1 -OneAtATime          # flash in turn instead of all at once
 #
 # Which build goes to which port:
 #   1. boards.txt next to this script, if it lists the port: one "COMx env" per line,
 #      e.g.  COM9 xiao_s3_wio_voice    (# starts a comment)
 #   2. otherwise the USB chip: CP210x / CH9102 / CH340 (Heltec, LilyGO, T-Beam) get -Env,
-#      the ESP32-S3's own USB (XIAO) gets -XiaoEnv.
+#      the ESP32-S3's own USB (XIAO) gets -XiaoEnv, a RAK WisBlock (nRF52840) gets -RakEnv.
+#      A RAK 1 W kit looks the same as a RAK4631 on USB: list it in boards.txt (COMx rak3401_1w).
 # Each build is compiled once, then every port is flashed in parallel.
 #
 # If Windows blocks the script, run it as:
@@ -22,6 +24,7 @@ param(
     [string[]]$Ports = @(),
     [string]$Env = "heltec_v3",
     [string]$XiaoEnv = "xiao_s3_wio_voice",
+    [string]$RakEnv = "rak4631",
     [switch]$OneAtATime
 )
 
@@ -54,8 +57,9 @@ if (Test-Path $mapFile) {
 $devices = & $pio device list --json-output | ConvertFrom-Json
 $serialChip = "10C4:EA60|1A86:55D4|1A86:7523"   # CP210x, CH9102, CH340
 $nativeUsb = "303A:"                             # Espressif native USB (XIAO ESP32-S3)
+$rakUsb = "239A:"                                # Adafruit nRF52 bootloader / core (RAK WisBlock)
 if ($Ports.Count -eq 0) {
-    $Ports = @($devices | Where-Object { $_.hwid -match "$serialChip|$nativeUsb" -or $map.ContainsKey($_.port.ToUpper()) } |
+    $Ports = @($devices | Where-Object { $_.hwid -match "$serialChip|$nativeUsb|$rakUsb" -or $map.ContainsKey($_.port.ToUpper()) } |
         ForEach-Object { $_.port })
     if ($Ports.Count -eq 0) {
         Write-Host "No boards found. Connected serial ports:" -ForegroundColor Yellow
@@ -69,6 +73,7 @@ foreach ($p in $Ports) {
     $d = $devices | Where-Object { $_.port -eq $p } | Select-Object -First 1
     $e = if ($map.ContainsKey($p.ToUpper())) { $map[$p.ToUpper()] }
          elseif ($d -and $d.hwid -match $nativeUsb) { $XiaoEnv }
+         elseif ($d -and $d.hwid -match $rakUsb) { $RakEnv }
          else { $Env }
     $plan += [pscustomobject]@{ Port = $p; Env = $e }
 }

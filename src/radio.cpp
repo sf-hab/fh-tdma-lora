@@ -10,22 +10,30 @@
 #include "timesrc.h"
 #include <RadioLib.h>
 #include <SPI.h>
-#include <esp_timer.h>
+#include "plat.h"
+#if PLAT_ESP32
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
+#endif
 #include "terminal.h"
-#include "ble.h"
+#include "bleterm.h"
 #include "wdt.h"
+#if PLAT_ESP32
 #include <esp_sleep.h>
+#endif
 #if defined(BOARD_HELTEC_V3)
 #include <soc/soc.h>
 #include <soc/usb_serial_jtag_reg.h>
 #endif
-#include <freertos/FreeRTOS.h>
-#include <freertos/queue.h>
-#include <freertos/task.h>
 
 namespace radio {
 
-#ifdef RADIO_SX1262
+#if PLAT_NRF52
+// The radio's own SPI block (SPIM2) on the board's LoRa pins.
+static SPIClass s_spi(NRF_SPIM2, PIN_LORA_MISO, PIN_LORA_SCK, PIN_LORA_MOSI);
+static SX1262 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY, s_spi);
+#elif defined(RADIO_SX1262)
 static SX1262 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY);
 #else
 static SX1276 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO0, PIN_LORA_RST, PIN_LORA_DIO1);
@@ -60,6 +68,7 @@ static Counters s_counters = {};
 static volatile int16_t s_pendingChannel = -1;  // set from main loop, applied by task
 static volatile int16_t s_pendingPower = -100;
 static int8_t s_powerNow = 0;
+static int8_t s_radioPower = -100;  // what the radio is set to now (-100 = not known: set before the next TX)
 static volatile int8_t s_pendingSf = 0;
 static volatile bool s_pendingBw = false;
 static int64_t s_listenAllUntil = 0;  // power save: hear every slot until then (ACKs, after a text)  // power applied by setPower (adaptive); 0 = `set power`
@@ -79,6 +88,10 @@ enum class State { Idle, Rx, Tx };
 static State s_state = State::Idle;
 static int64_t s_txStampLocal = 0;
 static uint8_t s_txLen = 0;
+
+// Power settings are at the antenna socket; the radio chip is set lower by an
+// external amplifier's gain (RAK 1 W kit, config.h).
+static inline int8_t chipDbm(int dbm) { return (int8_t)(dbm - LORA_PA_GAIN_DB); }
 
 static void IRAM_ATTR onRadioIrq() {
   s_irqLocalUs = esp_timer_get_time();
@@ -246,6 +259,17 @@ static void startTx(TxItem& it) {
     return;
   }
   s_idBlocked = false;
+  // Time beacons and net manager beacons go at full `set power` whatever the
+  // adaptive power: they are how a node that drove out of range finds the net
+  // again, and adaptive power only knows the nodes still heard (a bench full of
+  // boards a metre apart sends at the minimum). Other packets use s_powerNow.
+  {
+    uint8_t ty0 = it.len ? (it.buf[0] & 0x3F) : 0;
+    int8_t want = (ty0 == PKT_BEACON || ty0 == PKT_NET || !s_powerNow) ? g_settings.powerDbm : s_powerNow;
+    if (want < LORA_POWER_MIN) want = LORA_POWER_MIN;
+    if (want > LORA_POWER_MAX) want = LORA_POWER_MAX;
+    if (want != s_radioPower && s_radio.setOutputPower(chipDbm(want)) == RADIOLIB_ERR_NONE) s_radioPower = want;
+  }
   int64_t now = timebase::localUs();
   if (it.stampOffset >= 0 && it.stampOffset + 8 <= it.len) {
     int64_t endLocal = now + airtimeUs(it.len) + s_txLatencyUs;
@@ -351,7 +375,7 @@ static void applyPending() {
   if (p != -100) {
     s_pendingPower = -100;
     s_powerNow = (int8_t)p;
-    s_radio.setOutputPower((int8_t)p);
+    if (s_radio.setOutputPower(chipDbm(p)) == RADIOLIB_ERR_NONE) s_radioPower = (int8_t)p;
     if (s_state != State::Tx) startRx();
   }
 }
@@ -365,6 +389,9 @@ static const int64_t LS_MIN_US = 15000, LS_WAKE_US = 4000;
 static int64_t s_asleepSlot = -1;  // slot with the radio in standby (power save)
 static const uint32_t LS_QUIET_MS = 120000;
 static bool lightSleepOk() {
+#if PLAT_NRF52
+  return false;  // the nRF52840 already sleeps between interrupts; no separate light sleep
+#endif
   if (!g_settings.powerSave || !g_settings.lightSleep || g_settings.voiceOn) return false;
   if (ble::running()) return false;  // Bluetooth keeps the radio controller awake
   if (g_settings.timeMode == TimeMode::Gps || timebase::source() == timebase::Src::Pps) return false;
@@ -490,8 +517,10 @@ static void runSlotted() {
     // channel for some beacons and sync slots (net::slotChannel).
     bool fixed = fixedFreqMode();
     uint8_t hopCh = fixed ? 0 : hopseq::channel(slot, orthMode() ? g_settings.netNum : 0);
-    bool syncSlot = g_settings.timeMode == TimeMode::Auto && (slot % SYNC_PERIOD == 0 ||
-                               (!fixed && hopCh == g_settings.channel && net::position(slot) != 0));
+    bool acqSlot = !fixed && hopCh == g_settings.channel && net::position(slot) != 0;
+    // Time mode gps keeps the acquisition slot free for its manager's beacon (gpsAcqBeaconing).
+    bool syncSlot = (g_settings.timeMode == TimeMode::Auto && (slot % SYNC_PERIOD == 0 || acqSlot)) ||
+                    (g_settings.timeMode == TimeMode::Gps && acqSlot);
     if (fixed) hopCh = net::slotChannel(slot, syncSlot);
     bool tuned = tune(hopCh);
     startRx();
@@ -509,7 +538,9 @@ static void runSlotted() {
       // Adaptive hop set: a skipped channel's slot with no safe substitute
       // (dwell limit) stays silent; just listen.
     } else if (syncSlot) {
-      if (timesrc::beaconing()) {
+      if (timesrc::gpsAcqBeaconing()) {
+        havePending = fillFromQueueOrFiller(SlotKind::Sync, slot, pending, pendingFromQueue);
+      } else if (timesrc::beaconing()) {
         // Two sources beacon in the same sync slot and can never hear each other.
         // Listen instead in about 1 sync slot in 8 (never two in a row, so
         // followers don't lose sync) so a second source gets noticed (timesrc).
@@ -646,10 +677,12 @@ static void runSlotted() {
   if (s_asleepSlot == slot && s_state == State::Idle && !havePending && lightSleepOk()) {
     int64_t left = nextNet - timebase::nowUs();
     if (left >= LS_MIN_US) {
+#if PLAT_ESP32
       int64_t t0 = esp_timer_get_time();
       esp_sleep_enable_timer_wakeup((uint64_t)(left - LS_WAKE_US));
       esp_light_sleep_start();  // esp_timer keeps counting (corrected from the RTC clock)
       s_counters.lightSleepMs += (uint32_t)((esp_timer_get_time() - t0) / 1000);
+#endif
     }
   }
   waitUntil(timebase::localUs() + (nextNet - timebase::nowUs()));
@@ -915,20 +948,21 @@ static void boardRf() {
 }
 
 static int configLoRa(bool boot) {
+  s_radioPower = -100;
 #ifdef RADIO_SX1262
   // Sync word 0x12 maps to 0x1424 on the SX126x, which talks to SX127x private networks.
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
-                         s_powerNow ? s_powerNow : g_settings.powerDbm, LORA_PREAMBLE, s_tcxoV);
+                         chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE, s_tcxoV);
   if (st != RADIOLIB_ERR_NONE && boot && s_tcxoV != 0.0f) {
     // Some modules (E22 variants) use a plain crystal: retry without the TCXO.
     Serial.printf("Radio init with TCXO failed (code %d), retrying with crystal\r\n", st);
     s_tcxoV = 0.0f;
     st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
-                       s_powerNow ? s_powerNow : g_settings.powerDbm, LORA_PREAMBLE, s_tcxoV);
+                       chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE, s_tcxoV);
   }
 #else
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
-                         s_powerNow ? s_powerNow : g_settings.powerDbm, LORA_PREAMBLE);
+                         chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE);
 #endif
   if (st != RADIOLIB_ERR_NONE) {
     if (boot) Serial.printf("Radio init failed, code %d\r\n", st);
@@ -955,9 +989,9 @@ static void sendRfId() {
   snprintf(text, sizeof(text), "DE %s", g_settings.name);
   LED_SET(LED_ON);
 #ifdef RADIO_SX1262
-  int st = s_radio.beginFSK(f, 4.8, 5.0, 156.2, g_settings.powerDbm, 16, s_tcxoV);
+  int st = s_radio.beginFSK(f, 4.8, 5.0, 156.2, chipDbm(g_settings.powerDbm), 16, s_tcxoV);
 #else
-  int st = s_radio.beginFSK(f, 4.8, 5.0, 125.0, g_settings.powerDbm, 16, false);
+  int st = s_radio.beginFSK(f, 4.8, 5.0, 125.0, chipDbm(g_settings.powerDbm), 16, false);
 #endif
   if (st == RADIOLIB_ERR_NONE) {
     boardRf();
@@ -1005,7 +1039,16 @@ bool begin() {
     pinMode(PIN_SLOT_DEBUG, OUTPUT);
     digitalWrite(PIN_SLOT_DEBUG, LOW);
   }
+#ifdef PIN_LORA_PWR
+  pinMode(PIN_LORA_PWR, OUTPUT);  // RAK: radio (and amplifier) supply on
+  digitalWrite(PIN_LORA_PWR, HIGH);
+  delay(10);
+#endif
+#if PLAT_ESP32
   SPI.begin(PIN_LORA_SCK, PIN_LORA_MISO, PIN_LORA_MOSI, PIN_LORA_CS);
+#else
+  s_spi.begin();
+#endif
   if (configLoRa(true) != RADIOLIB_ERR_NONE) return false;
   s_curChannel = g_settings.channel;
   s_txQueue = xQueueCreate(8, sizeof(TxItem));

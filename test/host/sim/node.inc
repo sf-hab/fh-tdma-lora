@@ -5,6 +5,7 @@
 #define net CAT(net_, NODE)
 #define terminal CAT(terminal_, NODE)
 #define ESP CAT(ESP_, NODE)
+#define rangelog CAT(rangelog_, NODE)
 #include "../../../src/net.cpp"
 #include "simapi.h"
 
@@ -22,6 +23,10 @@ void printAsync(const char* fmt, ...) {
 }
 void printMessage(const char*, uint8_t, const char*) {}
 }  // namespace terminal
+namespace rangelog {
+bool on() { return false; }
+void onFrame(char, int, uint32_t, const char*) {}
+}  // namespace rangelog
 
 static void apiInit(uint64_t mac, const char* name, uint16_t n) {
   memset(&g_settings, 0, sizeof(g_settings));
@@ -61,6 +66,7 @@ static void apiFixed(uint8_t home) {
 static uint8_t apiCurCh() { return net::fixedChannel(); }
 static bool apiLeave() { return net::leaveForOtherNet(); }
 static int apiMembers() { return net::memberCount(); }
+static void apiForceAddr(uint8_t a) { net::s_sch.myAddr = a; }
 
 NodeApi CAT(api_, NODE) = {apiInit, net::loop, apiPlan, apiRx, apiRole, apiAddr, apiPos, apiN, apiId, apiRename, apiOwnBeacon, apiMore,
-                           apiChan, apiFixed, apiCurCh, apiLeave, apiMembers};
+                           apiChan, apiFixed, apiCurCh, apiLeave, apiMembers, apiForceAddr};

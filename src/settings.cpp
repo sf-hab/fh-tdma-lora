@@ -1,8 +1,7 @@
 #include "settings.h"
 #include <ctype.h>
 #include "config.h"
-#include <Preferences.h>
-#include <mbedtls/sha256.h>
+#include "prefs.h"
 #include "hopseq.h"
 
 Settings g_settings;
@@ -99,6 +98,15 @@ const char* pinUse(int p) {
   if (p == 3 || p == 45 || p == 46) return "a boot strapping pin";
   if (p >= 26 && p <= 32) return "flash/PSRAM";
   if (p > 48 || (p >= 22 && p <= 25)) return "not a usable GPIO";
+#elif defined(BOARD_RAK4631) || defined(BOARD_RAK3401_1W)
+#ifdef PIN_LORA_PWR
+  if (p == PIN_LORA_PWR) return "LoRa power";
+#endif
+  if (p == PIN_3V3S_EN) return "3V3_S power switch (WB_IO2)";
+  if (p == 0 || p == 1) return "the 32 kHz crystal";
+  if (p == 18) return "reset";
+  if (p == 36) return "LED";
+  if (p > 47) return "not a usable pin";
 #elif defined(BOARD_HELTEC_V3)
   if (p == 43 || p == 44) return "USB serial (the terminal)";
   if (p == 0) return "PRG button";

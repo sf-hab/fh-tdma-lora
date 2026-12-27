@@ -61,6 +61,23 @@ int main() {
   g_settings.apc = true;
   apc::printStatus(*(new Print));
 
+  printf("4. a car drives away: more loss counts at once, a node gone quiet means full power\n");
+  g_settings.powerDbm = 22;
+  g_ms += 11UL * 60 * 1000;                    // forget everyone
+  for (int i = 0; i < 12; i++) { apc::onHeard(3, apc::enc(22), -60, 9); run(30000); }  // loss 82 -> minimum
+  CHECK(apc::nowDbm() == 2, "car at home: minimum, got %d", apc::nowDbm());
+  apc::onHeard(3, apc::enc(22), -100, 4);      // loss 122 -> need 14 at once, not a quarter of the step
+  run(1000);
+  CHECK(apc::nowDbm() == 14, "more loss at once, got %d", apc::nowDbm());
+  run(59000);
+  CHECK(apc::nowDbm() == 14, "still heard lately: 14, got %d", apc::nowDbm());
+  run(2000);                                    // not heard for 61 s
+  CHECK(apc::nowDbm() == 22, "quiet node: full power, got %d", apc::nowDbm());
+  apc::onHeard(3, apc::enc(22), -100, 4);
+  run(31000);
+  CHECK(apc::nowDbm() == 20, "heard again: steps down slowly, got %d", apc::nowDbm());
+  apc::printStatus(*(new Print));
+
   printf(fails ? "%d FAILED\n" : "all apc tests passed\n", fails);
   return fails ? 1 : 0;
 }
