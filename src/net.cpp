@@ -1351,6 +1351,19 @@ void onPacket(uint8_t type, uint8_t src, const uint8_t* p, size_t plen, int64_t 
         memcpy(name, p + k + 5, 8);
         name[8] = 0;
         if (get32(p + k) == s_permId) continue;
+        // Our manager lists another node at our address: two of us use it (a
+        // deputy took over a net with the old map while another manager gave
+        // the address out again). We never hear the other one, since we both
+        // send in the same slots. Ask for a new address; the manager's list wins.
+        if (s_role == Role::Member && s_sch.myAddr != ADDR_NONE && p[k + 4] == s_sch.myAddr) {
+          terminal::printAsync("! %s also uses my address %u on this net, rejoining for a new one", name, s_sch.myAddr);
+          portENTER_CRITICAL(&s_mux);
+          s_sch.myAddr = ADDR_NONE;
+          portEXIT_CRITICAL(&s_mux);
+          setRole(Role::Joining);
+          s_joinNextFrame = s_frameCount + random(0, 4);
+          break;
+        }
         DirEntry* e = dirUpsert(get32(p + k), p[k + 4], name);
         if (e) e->dirMs = millis() ? millis() : 1;
       }

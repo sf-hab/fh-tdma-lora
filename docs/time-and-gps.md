@@ -10,7 +10,7 @@ Every node of a net needs the same time to within a millisecond or so, because s
 | `set time` | Time comes from | Use |
 |------------|-----------------|-----|
 | `auto` (default) | own GPS (PPS) when locked, else the best time beacon heard, else this node becomes the source | almost always |
-| `gps` | own GPS (PPS) only; no time beacons | nodes that must never follow another node's clock |
+| `gps` | own GPS (PPS) only; its manager beacons once per epoch on the acquisition channel | nodes that must never follow another node's clock |
 | `local` | own crystal, no sync and no slots | single-channel tests on the amateur bands only |
 
 **How `auto` chooses.** Nodes rank time sources: a node on its own GPS beats a
@@ -54,7 +54,9 @@ learned crystal error.
 (`set ch`, default 63), where nodes without time listen. A new node syncs within about
 15 s, and the beacons follow the hop schedule like everything else (equal channel use,
 Part 15.247). A source skips about 1 beacon in 8 to listen for another source. In `gps`
-mode there are no beacon slots.
+mode only the acquisition-channel slot is kept: the net manager (static: ID 0) sends a time
+beacon there once per epoch while its PPS is locked, so nodes without time and other nets'
+scouts can find a `gps` net. A `gps` board still never takes time from a beacon.
 
 **Two nets that started apart join up.** Two groups that came up on different time (say
 two time sources started before they heard each other) never hear each other on the slot

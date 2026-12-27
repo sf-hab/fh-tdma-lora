@@ -541,6 +541,27 @@ int main() {
     checkNet("after 15 min", nodes, -1);
   }
 
+  printf("== 17. Two members end up on one address: the one the manager doesn't list rejoins\n");
+  {
+    // 2026-12-27: after a drive, W6MRR-33 and W6MRR-14 both used address 5.
+    // Two boards on one address send in the same slots, so neither hears the
+    // other; only the manager's directory shows it.
+    std::vector<int> nodes = {0, 1, 2, 3, 4, 5};
+    freshNet(nodes, 8, 1000);
+    alive[0] = true; runUntil(now() + 30);
+    for (int i : nodes) alive[i] = true;
+    runUntil(now() + 120);
+    int m = checkNet("6 nodes up", nodes, -1);
+    int x = -1, y = -1;
+    for (int i : nodes) if (i != m) { if (x < 0) x = i; else if (y < 0) y = i; }
+    apis[x]->forceAddr(apis[y]->addr());
+    printf("  %s now also claims %s's address %u\n", names[x], names[y], apis[y]->addr());
+    // Before the manager frees its old, now silent address (60 s), which would
+    // only fix it by chance: on the bench the old address was already gone.
+    runUntil(now() + 30);
+    checkNet("30 s later", nodes, m);
+  }
+
   printf("granted slots with nothing to send: %u\n", borrowedWrong);
 
   printf("collisions (two senders in one slot): %u\n", collisions);
