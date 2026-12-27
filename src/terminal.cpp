@@ -99,6 +99,7 @@ static const char* const HELP_NET =
     "  set id <0..N-1>      static mode only: node ID = slot (unique per node)\r\n"
     "  set time <mode>      auto (GPS, else follow or be the time source) | gps | local\r\n"
     "  set netmove on|off   fixed frequency: manager may move the net to a quieter channel (default on)\r\n"
+    "  set portable on|off  a board that travels: never takes over as deputy, yields its net to a home net (default off)\r\n"
     "  set bridge on|off    USB serial talks to a Pi bridge program ($FHB lines, no echo or prompt)\r\n";
 static const char* const HELP_RADIO =
     "-- Radio --\r\n"
@@ -444,6 +445,14 @@ static void cmdSet(char* key, char* val, bool extra) {
       return;
     }
     Term.printf("Texts addressed to other nodes (@CALL): %s\r\n", g_settings.monitor ? "shown" : "hidden");
+  } else if (!strcasecmp(key, "portable")) {
+    if (!strcasecmp(val, "on")) g_settings.portable = true;
+    else if (!strcasecmp(val, "off")) g_settings.portable = false;
+    else {
+      Term.print("usage: set portable on|off\r\n");
+      return;
+    }
+    Term.printf("Portable: %s\r\n", g_settings.portable ? "on: never a deputy, hands a home net to a home board, yields to a home manager. Type rejoin so the manager knows." : "off. Type rejoin so the manager knows.");
   } else if (!strcasecmp(key, "netmove")) {
     if (!strcasecmp(val, "on")) g_settings.netMove = true;
     else if (!strcasecmp(val, "off")) g_settings.netMove = false;
