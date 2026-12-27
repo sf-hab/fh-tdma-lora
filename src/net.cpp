@@ -28,11 +28,15 @@ static const uint16_t N_MIN = 4;
 static const uint16_t N_MAX = 256;
 static const uint8_t FLAG_ID_PAUSE = 0x01;
 static const uint8_t FLAG_HS_PART = 0x06;  // bits 1-2: which quarter of the hop set mask this beacon carries
-// Bits 3-7 (0.37+): every position from 8 x this value up is free (0 = no hint).
+// Bits 3-6: every position from freeStep(N) x this value up is free (0 = no
+// hint): steps of 8 up to N = 128, 16 at N = 256.
+// Bit 7 is left for the portable-manager flag (PR 27).
 // A joining node sends its JOIN there after one beacon, instead of piecing the
 // map together over many beacons (25 of them, 6 min, for 100 nodes at N = 128)
 // and then often sending into a position that had been handed out meanwhile.
 static const int FLAG_FREE_SHIFT = 3;
+static const uint8_t FLAG_FREE_MASK = 0x78;
+static int freeStep(uint16_t n) { return n > 128 ? 16 : 8; }
 // In the free tail, every 4th position from the hint is kept for the manager's
 // DIRECTORY packets (the join confirmations), the rest for JOINs.
 static const int DIR_EVERY = 4;
@@ -682,9 +686,10 @@ static void managerBuildBeacon() {
     }
   }
   portEXIT_CRITICAL(&s_mux);
-  int free8 = (lastOwned + 1 + 7) / 8;  // rounded up: nothing owned from 8 x free8 on
-  if (free8 > 31) free8 = 0;
-  s_freeFrom = (uint8_t)(free8 * 8);
+  int step = freeStep(n);
+  int freeHint = (lastOwned + step) / step;  // rounded up: nothing owned from step x freeHint on
+  if (freeHint > 15) freeHint = 0;
+  s_freeFrom = (uint8_t)(freeHint * step);
 
   int chunks = (ne + ENTRIES_PER_CHUNK - 1) / ENTRIES_PER_CHUNK;
   if (chunks == 0) chunks = 1;
@@ -703,7 +708,7 @@ static void managerBuildBeacon() {
   pl[B_CHUNK] = (uint8_t)idx;
   pl[B_CHUNKS] = (uint8_t)chunks;
   memcpy(pl + B_DEP, s_deputies, 3);
-  pl[B_FLAGS] = (uint8_t)((radio::rfIdWanted() ? FLAG_ID_PAUSE : 0) | (free8 << FLAG_FREE_SHIFT));
+  pl[B_FLAGS] = (uint8_t)((radio::rfIdWanted() ? FLAG_ID_PAUSE : 0) | (freeHint << FLAG_FREE_SHIFT));
   pl[B_ACKADDR] = ADDR_NONE;
   if (s_ackCount) {
     Ack& a = s_acks[0];
@@ -1383,7 +1388,7 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
     }
     portEXIT_CRITICAL(&s_mux);
   }
-  s_freeFrom = (uint8_t)((p[B_FLAGS] >> FLAG_FREE_SHIFT) * 8);
+  s_freeFrom = (uint8_t)(((p[B_FLAGS] & FLAG_FREE_MASK) >> FLAG_FREE_SHIFT) * freeStep(get16(p + B_N)));
   s_beaconThisFrame = true;
   s_missedBeacons = 0;
 
