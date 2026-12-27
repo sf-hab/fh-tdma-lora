@@ -75,7 +75,7 @@ static uint32_t s_scouts = 0, s_merges = 0;
 static uint32_t s_steps = 0;
 
 static uint32_t myId() { return net::permId(); }
-static uint8_t myKind() { return s_st == St::Gps ? KIND_GPS : KIND_FREE; }
+static uint8_t myKind() { return s_st == St::Gps || g_settings.timeMode == TimeMode::Gps ? KIND_GPS : KIND_FREE; }
 static bool better(uint8_t k1, uint32_t i1, uint8_t k2, uint32_t i2) { return k1 < k2 || (k1 == k2 && i1 < i2); }
 static bool pps() { return timebase::ppsFresh() && !g_settings.powerSave; }  // power save: GPS too irregular for time
 static const char* kindName(uint8_t k) { return k == KIND_GPS ? "GPS" : "free-running"; }
@@ -556,6 +556,13 @@ bool beaconing() {
   if (g_settings.timeMode != TimeMode::Auto) return false;
   if (s_st == St::Free) return true;
   return s_st == St::Gps && !ago(s_betterGpsMs, LOST_MS);
+}
+
+bool gpsAcqBeaconing() {
+  if (g_settings.timeMode != TimeMode::Gps || !timebase::synced() || timebase::source() != timebase::Src::Pps)
+    return false;
+  net::Role r = net::role();
+  return r == net::Role::Manager || (r == net::Role::Static && net::myAddr() == 0);
 }
 
 bool handoverDue() {

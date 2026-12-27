@@ -517,8 +517,10 @@ static void runSlotted() {
     // channel for some beacons and sync slots (net::slotChannel).
     bool fixed = fixedFreqMode();
     uint8_t hopCh = fixed ? 0 : hopseq::channel(slot, orthMode() ? g_settings.netNum : 0);
-    bool syncSlot = g_settings.timeMode == TimeMode::Auto && (slot % SYNC_PERIOD == 0 ||
-                               (!fixed && hopCh == g_settings.channel && net::position(slot) != 0));
+    bool acqSlot = !fixed && hopCh == g_settings.channel && net::position(slot) != 0;
+    // Time mode gps keeps the acquisition slot free for its manager's beacon (gpsAcqBeaconing).
+    bool syncSlot = (g_settings.timeMode == TimeMode::Auto && (slot % SYNC_PERIOD == 0 || acqSlot)) ||
+                    (g_settings.timeMode == TimeMode::Gps && acqSlot);
     if (fixed) hopCh = net::slotChannel(slot, syncSlot);
     bool tuned = tune(hopCh);
     startRx();
@@ -536,7 +538,9 @@ static void runSlotted() {
       // Adaptive hop set: a skipped channel's slot with no safe substitute
       // (dwell limit) stays silent; just listen.
     } else if (syncSlot) {
-      if (timesrc::beaconing()) {
+      if (timesrc::gpsAcqBeaconing()) {
+        havePending = fillFromQueueOrFiller(SlotKind::Sync, slot, pending, pendingFromQueue);
+      } else if (timesrc::beaconing()) {
         // Two sources beacon in the same sync slot and can never hear each other.
         // Listen instead in about 1 sync slot in 8 (never two in a row, so
         // followers don't lose sync) so a second source gets noticed (timesrc).
