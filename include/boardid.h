@@ -26,6 +26,8 @@
 #define FH_BOARD_ENV "rak4631"
 #elif defined(BOARD_RAK3401_1W)
 #define FH_BOARD_ENV "rak3401_1w"
+#elif defined(BOARD_E77)
+#define FH_BOARD_ENV "e77_400m"
 #elif defined(BOARD_E22_ESP32)
 #define FH_BOARD_ENV "e22_400m_esp32"
 #else

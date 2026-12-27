@@ -31,11 +31,15 @@ static void step(const char* what) {
   Serial.flush();
 }
 
-void setup() {
+static void nodeSetup() {
   plat::begin();  // nRF52840: the microsecond clock; nothing on the ESP32
   Serial.begin(115200);
   delay(300);
   Serial.printf("\r\nFH-TDMA %s starting\r\nPhone page: " PHONE_URL "\r\n", FW_VERSION);
+#if PLAT_STM32
+  // E77: newer modules have a TCXO, older ones a crystal; "none" means neither started.
+  Serial.printf("boot: 32 MHz clock %s\r\n", plat::clockSource());
+#endif
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
   LED_SET(LED_OFF);
   // No randomSeed(): with a seed, Arduino-ESP32's random() switches from the
@@ -94,7 +98,7 @@ void setup() {
   enableLoopWDT();  // loop() must come round within WDT_TIMEOUT_S (wdt.h)
 }
 
-void loop() {
+static void nodeLoop() {
   wdt::kickLoop();
   gps::loop();
   radio::loop();
@@ -122,3 +126,13 @@ void loop() {
   }
   if (g_settings.powerSave) delay(4);
 }
+
+#if PLAT_STM32
+// STM32: no scheduler runs until it is started, and it never returns, so the
+// setup and loop work runs in a task of its own (plat_stm32.cpp).
+void setup() { plat::startTasks(nodeSetup, nodeLoop); }
+void loop() {}
+#else
+void setup() { nodeSetup(); }
+void loop() { nodeLoop(); }
+#endif

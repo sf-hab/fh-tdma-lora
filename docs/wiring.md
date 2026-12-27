@@ -30,6 +30,7 @@ built into most boards; their pins are listed for reference only.
 | Seeed XIAO ESP32-S3 + Wio-SX1262, voice (`xiao_s3_wio_voice`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | INMP441 mic, MAX98357A amp, PTT on D1-D5 (below) |
 | Ebyte E22-400M22S + ESP32 DevKitC (`e22_400m_esp32`) | GPIO16 | GPIO17 | GPIO4 | the whole E22 module (below) |
 | RAK WisBlock RAK4631 or 1 W kit (`rak4631`, `rak3401_1w`) | slot A (P0.15) | slot A (P0.16) | slot A (P0.17) | none: plug the GPS module into sensor slot A |
+| Ebyte E77-400M22S on E77-400MBL-01 (`e77_400m`) | PB7 | PB6 | PB12 | none: the radio is in the module |
 
 "ESP32 → GPS RX" is only needed for GPS power save (`set powersave on`); time and
 position work without it. PPS is needed for `set time gps`.
@@ -257,6 +258,26 @@ The module is wired by hand. Keep the SPI wires short (under about 10 cm).
 
 The firmware tries the module's TCXO at 1.8 V and falls back to a crystal. The ESP32
 drives RXEN/TXEN itself, so DIO2 stays open.
+
+## Ebyte E77-400M22S on the E77-400MBL-01 board (70 cm only)
+
+The radio is inside the E77 module, so only the GPS is wired, to the board's pin headers.
+The STM32 pins are named PA0, PB7 and so on; `set gps` takes these names.
+
+| GPS pin | E77 board pin |
+|---|---|
+| VCC | 3.3 V |
+| GND | GND |
+| TX | PB7 (USART1 RX; PA10 is the only other pin that can take it) |
+| RX | PB6 (optional, GPS power save only) |
+| PPS | PB12 (any free header pin works: `set gps PB7 PB6 <pin>`) |
+
+Used on the board, not free: PA2/PA3 (USB serial, the terminal), PA6/PA7 (the module's RF
+switch), PA13/PA14 (SWD), PB0 (TCXO supply), PB3/PB4 (LEDs), PC14/PC15 (32 kHz crystal).
+`pinscan` watches the free header pins for the GPS TX line.
+
+Fit the 70 cm antenna before power-up and never transmit without it. Some of these boards
+ship without the 0 ohm resistor that connects the SMA socket: check next to the socket.
 
 ## The Pi bridge
 

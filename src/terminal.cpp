@@ -264,6 +264,21 @@ static bool parsePin(const char* s, bool allowNone, int& out) {
     out = -1;
     return true;
   }
+#if defined(BOARD_E77)
+  // STM32 pin names (PB7) as the core's digital pin numbers (config.h).
+  if ((s[0] == 'P' || s[0] == 'p') && s[1]) {
+    static const char* const names[] = {"A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9",
+                                        "A10", "A11", "A12", "A13", "A14", "A15", "B0", "B2", "B3", "B4",
+                                        "B5", "B6", "B7", "B8", "B12", "C13", "C14", "C15", "H3"};
+    for (int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++) {
+      if (!strcasecmp(s + 1, names[i])) {
+        out = i;
+        return true;
+      }
+    }
+    return false;
+  }
+#endif
   long v;
   if (!parseNum(s, 0, 48, v)) return false;
   out = (int)v;
@@ -819,6 +834,10 @@ static void pinScan() {
   static const int8_t cand[] = {1, 2, 3, 4, 5, 6, 43, 44};
 #elif defined(BOARD_TBEAM_SUPREME)
   static const int8_t cand[] = {2, 3, 6, 9, 15, 16, 21, 38, 39, 48};
+#elif defined(BOARD_E77)
+  // Header pins of the E77-MBL board that aren't the terminal, RF switch, SWD or LED
+  // PA0 PA1 PA4 PA5 PA8 PA9 PA10 PA11 PA12 PA15 PB2 PB5 PB6 PB7 PB8 PB12 PC13
+  static const int8_t cand[] = {0, 1, 4, 5, 8, 9, 10, 11, 12, 15, 17, 20, 21, 22, 23, 24, 25};
 #elif defined(BOARD_RAK4631) || defined(BOARD_RAK3401_1W)
   // WisBlock slot pins: WB_IO1, IO3-IO6, UART1 RX/TX, UART0 RX/TX, A0, A1 (P0.n = n, P1.n = 32 + n)
   static const int8_t cand[] = {17, 21, 4, 9, 10, 15, 16, 19, 20, 5, 31};

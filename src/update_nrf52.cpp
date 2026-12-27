@@ -1,7 +1,8 @@
 // Firmware update over Bluetooth: ESP32 only so far (update.cpp). The RAK
-// boards update over USB (their bootloader), see docs/boards.md.
+// boards update over USB (their bootloader), the E77 over USB through the
+// STM32's serial bootloader, see docs/boards.md.
 #include "plat.h"
-#ifdef ARDUINO_ARCH_NRF52
+#if !PLAT_ESP32
 #include "update.h"
 
 namespace update {
@@ -15,4 +16,4 @@ void printStatus(Print& out) {
 }
 void abort(const char*) {}
 }  // namespace update
-#endif  // ARDUINO_ARCH_NRF52
+#endif  // !PLAT_ESP32

@@ -1,4 +1,5 @@
-#ifndef ARDUINO_ARCH_NRF52  // ESP32 only; the nRF52840 version is in update_nrf52.cpp
+#include "plat.h"
+#if PLAT_ESP32  // ESP32 only; the nRF52840 version is in update_nrf52.cpp
 #include "update.h"
 #include <Preferences.h>
 #include <esp_ota_ops.h>
@@ -380,4 +381,4 @@ void printStatus(Print& out) {
 }
 
 }  // namespace update
-#endif  // !ARDUINO_ARCH_NRF52
+#endif  // PLAT_ESP32

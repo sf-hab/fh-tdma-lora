@@ -16,6 +16,7 @@ version: **0.35.4**.
 | Heltec WiFi LoRa 32 V2 | SX1276 | `heltec_v2` |
 | RAK WisBlock RAK4631 / RAK4630 (nRF52840) | SX1262 | `rak4631` |
 | RAK 1 W kit: RAK3401 (nRF52840) + RAK13302 amplifier, up to 30 dBm | SX1262 | `rak3401_1w` |
+| Ebyte E77-400M22S (STM32WLE5) on the E77-400MBL-01 board | built-in SX126x, 410-510 MHz | `e77_400m` (70 cm Part 97 only) |
 
 All boards use the same packet format and settings, so they can share a net (on the same
 band). Hardware testing so far is on the bench, on Heltec V3.2 boards and one XIAO ESP32-S3 +
@@ -41,7 +42,7 @@ Bluetooth, and can be installed to the home screen (docs/phone.md).
 | [Linux and Raspberry Pi](docs/linux.md) | The `dialout` group, `send_all.sh`, `log_all.sh`, `boards.sh`, `upload_all.sh`, with the Pi bridge |
 | [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 audio and PTT (with the V2 pin-card labels), E22 module, slot pulse |
 | [Using the net](docs/using-the-net.md) | Voice, position reports, texts, busy channels and blocks, fixed-frequency nets, adaptive power, spreading factor and bandwidth, power save |
-| [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S, RAK WisBlock |
+| [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S, RAK WisBlock, Ebyte E77 |
 | [Amateur bands (Part 97)](docs/part97.md) | 33 cm and 70 cm, station ID, orthogonal nets, capacity |
 | [Noise survey](docs/noise-survey.md) | Wardriving: map where the band is noisy, real signals or receiver overload |
 | [Terminal commands](docs/commands.md) | Every command, grouped |
@@ -107,6 +108,7 @@ pins to avoid for each board: [docs/wiring.md](docs/wiring.md).
 | XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | |
 | RAK4631 / RAK 1 W kit | slot A | slot A | slot A | nothing: GPS module in sensor slot A |
 | E22-400M22S + DevKitC | GPIO16 | GPIO17 | GPIO4 | E22: SCK 18, MISO 19, MOSI 23, NSS 5, NRST 27, BUSY 26, DIO1 33, RXEN 14, TXEN 13, 3.3 V |
+| E77-400MBL-01 | PB7 | PB6 | PB12 | nothing: the radio is in the module |
 
 GPS power: 3V3 and GND. "ESP32 → GPS RX" is optional (GPS power save only). Change the
 GPS pins with `set gps <rx> [tx] [pps]` and `reboot`.
@@ -296,6 +298,7 @@ test/host/test_apc.cpp  adaptive power logic
 test/host/test_links.cpp  link reports: share heard, parts, matrix
 test/host/test_bridgeframe.cpp  $FHB frame checksum and parsing (same vector as fhtdma-pi tests/test_bridge.py)
 test/host/test_timesrc.cpp  time mode auto: source choice, takeover, GPS handover
+test/host/test_idtable.cpp  per-node tables (src/idtable.h), full and small (E77)
 test/host/test_timebase.cpp clock discipline (PPS, holdover, glitches)
 test/host/test_ppspair.cpp  which second a PPS edge marks (late NMEA, leap-second jump, missed pulse, NMEA bursts)
 test/host/check_boards.sh   compile check of every board against header stubs (no PlatformIO needed)

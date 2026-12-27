@@ -6,12 +6,17 @@
 #include "radio.h"
 #include "settings.h"
 #include <string.h>
+#include "idtable.h"
 
 namespace links {
 
 static const uint32_t REPORT_MS = 60000;      // one report a minute (plus 0-10 s)
 static const uint32_t KEEP_MS = 5u * 60000u;  // neighbours and rows older than this are dropped
+#ifdef LINKS_MAX_ROWS
+static const int MAX_ROWS = LINKS_MAX_ROWS;   // reporters kept (small-RAM boards, platformio.ini)
+#else
 static const int MAX_ROWS = 64;               // reporters kept
+#endif
 static const int MAX_ENTRIES = 48;            // neighbours kept per reporter
 static const uint8_t PCT_UNKNOWN = 255;
 
@@ -25,7 +30,7 @@ struct Nb {
   bool haveRep;
   uint8_t pct;
 };
-static Nb s_nb[256];
+static IdTable<Nb> s_nb;  // by node address (idtable.h)
 
 // Reports heard (and our own), by reporter.
 struct Entry { uint8_t addr, rssi; int8_t snr4; uint8_t pct; };
@@ -47,13 +52,13 @@ static Entry s_mine[MAX_ENTRIES];
 static uint8_t s_mineN = 0;
 
 void clear() {
-  memset(s_nb, 0, sizeof(s_nb));
+  s_nb.clear();
   s_rowCount = 0;
 }
 
 void onHeard(uint8_t src, float rssi, float snr) {
   if (src == ADDR_NONE) return;
-  Nb& n = s_nb[src];
+  Nb& n = s_nb.at(src);
   uint32_t now = millis();
   if (!n.ms || now - n.ms > KEEP_MS) {  // new, or back after a long gap (maybe another node now)
     n = Nb{};
@@ -114,7 +119,7 @@ void onReport(uint8_t src, const uint8_t* p, size_t plen) {
   uint16_t tx = (uint16_t)(p[0] | p[1] << 8);
   uint8_t part = p[2] >> 4, parts = p[2] & 0x0F;
   // Share of its packets we heard, between its last report and this one.
-  Nb& nb = s_nb[src];
+  Nb& nb = s_nb.at(src);
   if (nb.ms) {
     if (nb.haveRep) {
       uint16_t dTx = (uint16_t)(tx - nb.txAtRep);
@@ -149,7 +154,7 @@ static void build() {
     s_mineN = 0;
     uint8_t me = net::myAddr();
     for (int a = 0; a < 255 && s_mineN < MAX_ENTRIES; a++) {
-      const Nb& n = s_nb[a];
+      const Nb& n = s_nb.get((uint8_t)a);
       if (!n.ms || now - n.ms > KEEP_MS || a == me) continue;
       float r = -n.rssi;
       int snr4 = (int)(n.snr * 4 + (n.snr >= 0 ? 0.5f : -0.5f));

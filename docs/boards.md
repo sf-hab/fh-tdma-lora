@@ -2,8 +2,8 @@
 
 [Back to the README](../README.md)
 
-LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S, RAK WisBlock:
-building and setting them up. Pins for every board are in [Wiring](wiring.md).
+LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S, RAK WisBlock,
+Ebyte E77: building and setting them up. Pins for every board are in [Wiring](wiring.md).
 
 ## LilyGO T-Beam
 
@@ -99,5 +99,58 @@ is the Part 15.247 limit with an antenna of up to 6 dBi. Never transmit without 
 USB instead), light sleep (`set lightsleep`; the nRF52840 sleeps between interrupts by itself).
 The Bluetooth terminal works (`set ble on` and reboot), and the phone page connects as it does to
 an ESP32 board. The terminal is the nRF52840's own USB port: no safe mode button.
+
+Not run on hardware yet.
+
+## Ebyte E77-400M22S (E77-400MBL-01 board, 70 cm only)
+
+Build `e77_400m`. The E77 is not an ESP32: it is an STM32WLE5 processor with the radio
+inside the same chip (the same radio as an SX1262), 410-510 MHz, up to 22 dBm. It joins a
+70 cm net of T-Beams and E22 boards like any other node. Like the E22 build it starts on
+`band 70cm`, refuses the other bands, and won't transmit until `set mycall` holds your call sign.
+
+The chip has 256 KB of flash and 64 KB of RAM, so this build leaves out voice, an OLED,
+Bluetooth (the chip has none, so no phone page except over USB) and firmware update over
+Bluetooth. The per-node tables behind `stats`, `pos`, `links` and adaptive power keep the 32
+most recently heard nodes; the net directory holds 120. Slots, hopping, time sync, texts and
+the manager role are the same as on every board.
+
+**Older and newer modules.** Ebyte changed the E77 around the start of 2024: newer modules
+(serial number 3202995 and up) have a TCXO, older ones a plain crystal. The firmware tries the
+TCXO first and then the crystal, and prints which one it found at boot
+(`boot: 32 MHz clock TCXO`). `none` means neither started: the board then runs on its internal
+clock, which is too loose to keep slot time.
+
+**Terminal:** the board's USB port, 115200 baud, as on the other boards. No safe-mode button.
+
+**GPS:** wire it as in [Wiring, E77](wiring.md#ebyte-e77-400m22s-on-the-e77-400mbl-01-board-70-cm-only).
+`set gps` takes the STM32 pin names (`set gps PB7 PB6 PB12` is the default).
+
+### Flashing (no ST-Link needed)
+
+The STM32 has a serial bootloader in ROM that listens on the same pins as the board's USB
+serial chip. Flashing replaces Ebyte's factory program for good (there is no copy of it to put
+back).
+
+1. Build: `pio run -e e77_400m`. The file to flash is `.pio\build\e77_400m\firmware.bin`.
+2. Put the chip in its bootloader: hold the board's **BOOT** button, press and release
+   **RST** (reset), then release BOOT. (A blank chip starts in the bootloader by itself.)
+   If the board has no BOOT button, BOOT0 (pin PH3) has to be held at 3.3 V through a reset.
+3. Write it with either tool, closing any terminal on the port first:
+   - **STM32CubeProgrammer** (free from st.com), command line:
+     `STM32_Programmer_CLI -c port=COM72 br=115200 -w .pio\build\e77_400m\firmware.bin 0x08000000 -v -g 0x08000000`
+     (or in the window: UART, the COM port, Connect, then Erasing & Programming).
+   - **stm32flash** 0.7 or later (an open-source command line tool):
+     `stm32flash -b 115200 -w .pio\build\e77_400m\firmware.bin -v -g 0x0 COM72`
+4. Press RST if it doesn't start by itself. The terminal shows `FH-TDMA ... starting`.
+
+**If the tool says the chip is read-protected** (Ebyte's factory program may be locked), the
+same serial bootloader can unlock it, which erases the whole chip: in STM32CubeProgrammer set
+Read Out Protection to `AA` under Option Bytes (`STM32_Programmer_CLI -c port=COM72 -ob rdp=0xAA`),
+or run `stm32flash -k COM72`. Then put it back in the bootloader (step 2) and flash. Only the
+permanent lock (level 2) can't be undone this way, and nothing suggests Ebyte uses it.
+
+Saved settings live in the last 4 KB of flash. Both tools normally erase only the pages they
+write, so a new version keeps them; a full chip erase (or an unlock) clears them.
 
 Not run on hardware yet.

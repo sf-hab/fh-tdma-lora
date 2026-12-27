@@ -99,7 +99,7 @@ static void printSummary(uint32_t sweeps) {
   // Out-of-band probes: the strongest reading in each group.
   for (int g = 0; g < 2; g++) {
     int32_t p = INT32_MIN;
-    for (int k = g * 3; k < g * 3 + 3 && k < np; k++)
+    for (int k = g * 3; k < g * 3 + 3 && k < np && 127 + k < radio::SURVEY_MAX; k++)
       if (s_buf[127 + k].samples && s_buf[127 + k].peak > p) p = s_buf[127 + k].peak;
     if (p != INT32_MIN) terminal::out().printf("%.1f", dbm(p));
     terminal::out().print(g == 0 ? "," : "\r\n");

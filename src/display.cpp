@@ -7,8 +7,8 @@
 #include "radio.h"
 #include "settings.h"
 #include "timebase.h"
-#ifdef ARDUINO_ARCH_NRF52
-// RAK boards: no OLED on these builds (a RAK1921 could be added later).
+#if !PLAT_ESP32
+// RAK boards and the E77: no OLED on these builds (a RAK1921 could be added later).
 namespace display {
 void begin() {}
 void loop() {}

@@ -14,6 +14,8 @@ namespace gps {
 static TinyGPSPlus s_gps;
 #if PLAT_ESP32
 static HardwareSerial& s_uart = Serial2;
+#elif PLAT_STM32
+static HardwareSerial s_uart(USART1);  // STM32WLE5: USART1 (pins set in begin())
 #else
 static Uart& s_uart = Serial1;  // nRF52840: UART1, on any pins
 #endif
@@ -32,7 +34,11 @@ static uint32_t s_lastByteMs = 0;
 
 // `gps trace`: when each sentence starts, against the PPS edges, for a few seconds.
 struct TraceEntry { int32_t ms; uint32_t edge; char type[7]; char time[7]; };
+#ifdef GPS_TRACE_MAX
+static const int TRACE_MAX = GPS_TRACE_MAX;  // small-RAM boards (platformio.ini)
+#else
 static const int TRACE_MAX = 80;
+#endif
 static TraceEntry s_trace[TRACE_MAX];
 static int s_traceN = -1;           // -1: off
 static int s_traceFill = -1;        // entry being filled, chars of its type/time
@@ -61,6 +67,19 @@ static int64_t daysFromCivil(int y, unsigned m, unsigned d) {
 void begin() {
 #if PLAT_ESP32
   s_uart.begin(GPS_BAUD, SERIAL_8N1, g_settings.gpsRx, g_settings.gpsTx);
+#elif PLAT_STM32
+  // USART1 can only use PB7/PA10 (RX) and PB6/PA9 (TX); the UART needs a TX
+  // pin, so with none set the board's default is used.
+  // (A pin USART1 can't use would stop the core in its error handler.)
+  int rx = g_settings.gpsRx, tx = g_settings.gpsTx;
+  if (rx != 22 && rx != 10) {
+    Serial.printf("gps rx must be PB7 (22) or PA10 (10) on this board; using PB7\r\n");
+    rx = PIN_GPS_RX;
+  }
+  if (tx != 21 && tx != 9) tx = PIN_GPS_TX;
+  s_uart.setRx((uint32_t)rx);
+  s_uart.setTx((uint32_t)tx);
+  s_uart.begin(GPS_BAUD);
 #else
 #ifdef PIN_3V3S_EN
   pinMode(PIN_3V3S_EN, OUTPUT);  // RAK: sensor slots' 3V3_S supply (powers the GPS)
