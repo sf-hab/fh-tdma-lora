@@ -55,7 +55,9 @@ static void printHeader() {
 static void printPerChannel(uint32_t sweeps) {
   int nch = radio::surveyChannels(), np = radio::surveyProbes();
   for (int k = 0; k < nch + np; k++) {
-    const radio::SweepStat& s = s_buf[k < nch ? k : 127 + (k - nch)];
+    int i = k < nch ? k : 127 + (k - nch);
+    if (i >= radio::SURVEY_MAX) break;  // 70cm-only builds keep no probe entries
+    const radio::SweepStat& s = s_buf[i];
     if (!s.samples) continue;
     float mhz = k < nch ? radio::channelMHz((uint8_t)k) : radio::surveyProbeMHz(k - nch);
     printWhereWhen(sweeps);
