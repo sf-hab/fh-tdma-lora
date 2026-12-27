@@ -131,9 +131,43 @@ clock, which is too loose to keep slot time.
 The E77-400MBL-01 has no BOOT button (its buttons are 复位 = reset, 按键1 and 按键2), and the
 module doesn't bring out the chip's BOOT0 pin, so the very first flash goes in over SWD: the
 RST, SWC, SWD and GND pins at the left end of the top header. A Raspberry Pi 4 can do that with
-OpenOCD (no ST-Link needed); an ST-Link V2 on the same four pins works too. After that, new
+OpenOCD (no ST-Link needed), or an ST-LINK such as the one on an STM32F4-Discovery. After that, new
 versions go in over the USB cable with the `bootloader` command (below). Flashing replaces
 Ebyte's factory program for good.
+
+**First flash, with the ST-LINK on an STM32F4-Discovery (or any ST-LINK/V2 or V3).** The
+ST-LINK/V2 built into the Discovery board programs STM32WL chips with STM32CubeProgrammer
+(free from st.com), once its own firmware is brought up to date by the programmer.
+
+1. Take **both** jumpers off CN3 (ST-LINK/DISCOVERY, upper right). That cuts the Discovery's own
+   chip off, so the ST-LINK drives the SWD header instead. Keep them: putting them back makes it
+   a normal Discovery again.
+2. Wire the 6-pin SWD header CN2 (upper left; pin 1 is marked with a dot or square pad):
+
+   | Discovery CN2 | E77-400MBL-01 |
+   |---|---|
+   | pin 1 VDD_TARGET | VCC (bottom header, 2nd pin; only senses the voltage) |
+   | pin 2 SWCLK | SWC (top header, 2nd pin) |
+   | pin 3 GND | GND (top header, 4th pin) |
+   | pin 4 SWDIO | SWD (top header, 3rd pin) |
+   | pin 5 NRST | RST (top header, 1st pin) |
+   | pin 6 SWO | not used |
+
+3. Power: the Discovery's mini-USB to the PC, and the E77 on its own USB cable (it is not powered
+   from the Discovery). Antenna on.
+4. In STM32CubeProgrammer pick **ST-LINK**, Mode **Under reset**, Reset mode **Hardware reset**.
+   If it offers a firmware upgrade for the ST-LINK, take it (*Firmware upgrade* button), then
+   replug the Discovery.
+
+From the command line (`STM32_Programmer_CLI` is in the programmer's `bin` folder):
+
+    # 1. check the wiring, and read the read-protection level (RDP)
+    STM32_Programmer_CLI -c port=SWD mode=UR reset=HWrst -ob displ
+    # 2. only if RDP is not 0xAA: clear Ebyte's read protection. This ERASES THE WHOLE CHIP,
+    #    including Ebyte's factory program, which cannot be put back. Then replug the E77's USB.
+    STM32_Programmer_CLI -c port=SWD mode=UR reset=HWrst -ob RDP=0xAA
+    # 3. flash
+    STM32_Programmer_CLI -c port=SWD mode=UR reset=HWrst -w fh-tdma-e77_400m.bin 0x08000000 -v -rst
 
 **First flash, from a Raspberry Pi 4.** Wire four jumper wires, the E77 board powered from its
 own USB cable, its antenna on:
