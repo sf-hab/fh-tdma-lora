@@ -33,7 +33,8 @@ scan [all|reset]     channel survey: busy channels, other LoRa nets, hop set, bl
 survey on [s] [chan] drive survey: noise on every channel + GPS position as CSV, no TX [5 s]
 survey off           end the drive survey (docs/noise-survey.md)
 set band <band>      915 (Part 15) | 33cm | 70cm (Part 97), reboot to apply [915]
-set power <dBm>      maximum TX power: 2..17 (SX1276/78) or -9..22 (SX1262) [2]
+set power <dBm>      maximum TX power: 2..17 (SX1276/78) or -9..22 (SX1262) [2];
+                     RAK 1 W kit -1..30 at the antenna
 set apc on|off       adaptive TX power, never above set power [on]; full power while any
                      node of the net has not been heard for 60 s (it may have moved away)
 set apcmargin <dB>   adaptive power: margin above sensitivity, 5-40 [15]
@@ -74,7 +75,7 @@ pos                  my position and every position report heard
 set posint <s>       position report at least every s seconds, 10-3600, 0 = off [120]
 set posecho <how>    received reports print as line | csv | off [line]
 set pos <lat> <lon> [alt]  fixed position for a node without GPS; set pos gps to undo
-set gps <rx> [tx] [pps]  GPS pins on the ESP32 (reboot to apply)
+set gps <rx> [tx] [pps]  GPS pins on the board's processor (reboot to apply)
 pinscan              find which GPIO a signal (e.g. GPS TX) is wired to
 
 -- Diagnostics --
