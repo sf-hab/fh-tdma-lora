@@ -31,6 +31,14 @@ set power 10         or what you need; 70cm is not limited to 15.247 power
 adaptive hop set (too few channels). All nodes of a 70cm net, including an E22 board, must
 be on 70cm. A 915 MHz T-Beam can't join it.
 
+Tested: four 433 MHz T-Beams (`tbeam_433`, SX1276/SX1278, AXP192 and AXP2101 versions) run a
+70cm net, with GPS time from the one that has a fix. A Pi bridge with one 70cm node and one
+915 node passes texts between that net and a 915 MHz net; give the two nets different net
+calls (for example `W6MRR` and `W6MRR70`), since the bridge tells nets apart by their net call.
+
+Opening a T-Beam's USB port can restart the board, depending on how the terminal program
+sets the DTR and RTS lines. Settings are kept; it only costs the time to rejoin.
+
 ## LilyGO T-Beam Supreme
 
 The ESP32-S3 T-Beam, with an SX1262, an AXP2101 power chip, an SH1106 OLED and a built-in
@@ -48,8 +56,8 @@ At boot it prints `boot: pmu AXP2101`. Then set it up like any node (`set call`,
 and `set time auto` is already the default). `gps` should show data within a few seconds and
 PPS once it has a fix. The board has no user LED, no slot timing pulse and no voice.
 
-Tested on one 915 MHz Supreme: the power chip, radio, OLED and GPS data work and it joins a
-net of Heltecs. PPS has not been checked yet (no fix indoors).
+Tested on one 915 MHz Supreme: the power chip, radio, OLED, GPS fix and PPS work, and it
+joins a net of Heltecs. It has also been the board in the car on drive tests.
 
 ## Seeed XIAO ESP32-S3 + Wio-SX1262
 
@@ -100,7 +108,9 @@ USB instead), light sleep (`set lightsleep`; the nRF52840 sleeps between interru
 The Bluetooth terminal works (`set ble on` and reboot), and the phone page connects as it does to
 an ESP32 board. The terminal is the nRF52840's own USB port: no safe mode button.
 
-Not run on hardware yet.
+Tested: a RAK4630 on a RAK19007-type base with an L76K GPS in slot A (replacing Meshtastic) gets
+a GPS fix with PPS, joins a net of Heltecs, T-Beams and XIAOs, and keeps its settings over a
+reboot. The 1 W kit (`rak3401_1w`) has not been run on hardware yet.
 
 ## Ebyte E77-400M22S (E77-400MBL-01 board, 70 cm only)
 

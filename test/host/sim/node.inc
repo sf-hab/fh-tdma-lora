@@ -65,7 +65,8 @@ static void apiFixed(uint8_t home) {
 static uint8_t apiCurCh() { return net::fixedChannel(); }
 static bool apiLeave() { return net::leaveForOtherNet(); }
 static int apiMembers() { return net::memberCount(); }
+static void apiPortable(bool on) { g_settings.portable = on; }
 static void apiForceAddr(uint8_t a) { net::s_sch.myAddr = a; }
 
 NodeApi CAT(api_, NODE) = {apiInit, net::loop, apiPlan, apiRx, apiRole, apiAddr, apiPos, apiN, apiId, apiRename, apiOwnBeacon, apiMore,
-                           apiChan, apiFixed, apiCurCh, apiLeave, apiMembers, apiForceAddr};
+                           apiChan, apiFixed, apiCurCh, apiLeave, apiMembers, apiForceAddr, apiPortable};

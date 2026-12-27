@@ -8,9 +8,14 @@ and goes back to its old firmware by itself if the new one doesn't start properl
 
 ## What you need
 
-- The board on firmware 0.36.0 or later, with Bluetooth on (`set ble on`, then
+- An ESP32 board (not a RAK) on firmware 0.36.0 or later, with Bluetooth on (`set ble on`, then
   `reboot`). Older firmware has no Bluetooth update: update it once over USB with the
   [setup utility](setup-utility.md).
+- Firmware with a signing key built in. The key in this repository's
+  `include/update_key.h` is still all zeros, which means no key: boards built from it refuse
+  every Bluetooth update, and releases carry no update files, until whoever signs the
+  releases makes a key (see "For whoever signs the releases" below). Until then, update over
+  USB.
 - The update file for the board's type, from the
   [release page](https://github.com/sf-hab/fhtdma-install/releases/latest):
   `FH-TDMA-<version>-<board>.fhu`, for example `FH-TDMA-0.36.0-heltec_v3.fhu`. The

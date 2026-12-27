@@ -20,5 +20,4 @@ Two scripts in this repository's top folder run on the Pi itself, for the boards
 
 ## Contact
 
-- Martin, W6MRR: W6MRR@ARRL.net
 - SF-HAB: https://SF-HAB.org

@@ -8,7 +8,8 @@ band, which needs no license in the US.
 ## 1. What you need
 
 - **Two or more boards** from the list in the [README](../README.md). A Heltec WiFi LoRa
-  32 V3 / V3.2 is the easiest.
+  32 V3 / V3.2 is the easiest. The setup utility below doesn't flash the T-Beam Supreme or
+  RAK boards yet: for those, see [Other boards](boards.md).
 - **A 915 MHz antenna on every board, screwed on before the board gets power.** A LoRa
   radio that transmits without an antenna can damage itself.
 - **A USB data cable** for each board (some cables carry power only), and a Windows or
