@@ -29,6 +29,8 @@ static const uint16_t N_MIN = 4;
 static const uint16_t N_MAX = 256;
 static const uint8_t FLAG_ID_PAUSE = 0x01;
 static const uint8_t FLAG_HS_PART = 0x06;  // bits 1-2: which quarter of the hop set mask this beacon carries
+static const uint8_t FLAG_PORTABLE = 0x80; // bit 7: the manager is a portable board (`set portable on`)
+static bool s_mgrPortable = false;        // the manager we follow said it is portable
 static const uint32_t ID_PAUSE_MS = 15000;  // CW + RTTY ID takes up to about 10 s
 
 // Beacon payload layout (max 42 bytes)
@@ -42,7 +44,8 @@ enum : int {
   B_CHUNK = 17,   // 1  chunk index
   B_CHUNKS = 18,  // 1  chunk count
   B_DEP = 19,     // 3  deputy short addresses
-  B_FLAGS = 22,   // 1  bit 0: manager sends its CW/RTTY station ID next (off the air ~10 s)
+  B_FLAGS = 22,   // 1  bit 0: manager sends its CW/RTTY station ID next (off the air ~10 s);
+                  //    bits 1-2: hop set quarter; bit 7: manager is portable
   B_ACKID = 23,   // 4  join ack: permanent ID
   B_ACKADDR = 27, // 1  join ack: short address (ADDR_NONE = no ack, 0 = name taken)
   B_ENTRIES = 28, // 4 x 3: short address, first position, count
@@ -103,6 +106,7 @@ struct DirEntry {
   uint32_t dirMs;           // member: last time our manager's directory listed it
   uint32_t joinOrder;
   bool active;
+  bool portable;            // manager only: its JOIN said `set portable on` (never a deputy)
 };
 
 static Role s_role = Role::Off;
@@ -519,7 +523,7 @@ static void managerPickDeputies() {
   uint8_t best[3] = {ADDR_NONE, ADDR_NONE, ADDR_NONE};
   uint32_t order[3] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
   for (auto& e : s_dir) {
-    if (!e.active || e.addr == s_sch.myAddr) continue;
+    if (!e.active || e.addr == s_sch.myAddr || e.portable) continue;
     for (int k = 0; k < 3; k++) {
       if (e.joinOrder < order[k]) {
         for (int j = 2; j > k; j--) { order[j] = order[j - 1]; best[j] = best[j - 1]; }
@@ -575,7 +579,7 @@ static void managerBuildBeacon() {
   pl[B_CHUNK] = s_chunkIdx;
   pl[B_CHUNKS] = (uint8_t)chunks;
   memcpy(pl + B_DEP, s_deputies, 3);
-  pl[B_FLAGS] = radio::rfIdWanted() ? FLAG_ID_PAUSE : 0;
+  pl[B_FLAGS] = (radio::rfIdWanted() ? FLAG_ID_PAUSE : 0) | (g_settings.portable ? FLAG_PORTABLE : 0);
   pl[B_ACKADDR] = ADDR_NONE;
   if (s_ackCount) {
     Ack& a = s_acks[0];
@@ -842,6 +846,18 @@ static void managerOnFrame() {
   portEXIT_CRITICAL(&s_mux);
   if (freeCount == 0) managerGrow();
   managerPickDeputies();
+  // A portable manager hands a home net to its first deputy (never a portable
+  // board): it stops sending beacons and rejoins as a member, and the deputy
+  // takes over with the same map after 3 frames. Once every 10 minutes at most.
+  static uint32_t depFrames = 0, lastHandMs = 0;
+  depFrames = g_settings.portable && s_deputies[0] != ADDR_NONE ? depFrames + 1 : 0;
+  if (depFrames >= 8 && (!lastHandMs || millis() - lastHandMs > 600000UL)) {
+    depFrames = 0;
+    lastHandMs = millis() | 1;
+    terminal::printAsync("* Portable: handing the net to deputy %s", nodeLabel(s_deputies[0]));
+    startListening();
+    return;
+  }
   if (fixedFreqMode()) managerFixedMove();
   else managerUpdateHopSet();
   managerBuildBeacon();
@@ -863,10 +879,11 @@ static void managerOnFrame() {
 // Member / joining
 
 static void sendJoin() {
-  uint8_t pl[12];
+  uint8_t pl[13];  // ID, name, flags (bit 0: portable; managers before 0.38 read only 12)
   put32(pl, s_permId);
   memset(pl + 4, 0, 8);
   memcpy(pl + 4, g_settings.name, strnlen(g_settings.name, 8));
+  pl[12] = g_settings.portable ? 1 : 0;
   uint8_t pkt[PKT_MAX_LEN];
   size_t len = buildPkt(PKT_JOIN, ADDR_NONE, pl, sizeof(pl), pkt);
   scheduleInFreeSlot(pkt, len);
@@ -933,7 +950,9 @@ static void memberOnFrame() {
     return;
   }
   s_idPauseUntilMs = 0;
-  if (s_role == Role::Member && rank && s_missedBeacons >= MISSED_PER_DEPUTY * rank) {
+  // A portable board never takes over: it may be driving away with the net.
+  // The next deputy takes over instead (3 frames later per rank).
+  if (s_role == Role::Member && rank && !g_settings.portable && s_missedBeacons >= MISSED_PER_DEPUTY * rank) {
     terminal::printAsync("* No beacon for %lu frames, deputy %d taking over as manager",
                          (unsigned long)s_missedBeacons, rank);
     uint32_t prev = s_mgrId;
@@ -974,7 +993,12 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
       }
       if (weMoved && !theyMoved) return;  // the home-channel manager will yield
     }
-    if (mgrId < s_permId) {
+    // A portable manager (`set portable on`) yields to a home manager whatever
+    // the IDs, and a home manager ignores a portable one; between two of a kind
+    // the lower ID wins. A portable runs a net only while it hears no other.
+    bool theyPortable = (p[B_FLAGS] & FLAG_PORTABLE) != 0;
+    bool theyWin = theyPortable != g_settings.portable ? g_settings.portable : mgrId < s_permId;
+    if (theyWin) {
       if (mgrId == s_takeoverFrom) {
         // The manager we replaced was only out of earshot (fading, a lossy link):
         // hand the net back and stay a member with our address.
@@ -1012,11 +1036,13 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
           bool fresh = !h->ms || h->id != mgrId || (int32_t)(now - h->ms) >= 30000;
           *h = {mgrId, now ? now : 1, slot};
           if (fresh)
-            terminal::printAsync("* Heard manager %08lX (lower ID) once, stepping down if heard again in step", (unsigned long)mgrId);
+            terminal::printAsync("* Heard manager %08lX (%s) once, stepping down if heard again in step", (unsigned long)mgrId,
+                                 g_settings.portable && !theyPortable ? "a home net" : "lower ID");
           return;
         }
         for (auto& x : heard) x = {};
-        terminal::printAsync("* Heard manager %08lX with a lower ID, stepping down", (unsigned long)mgrId);
+        terminal::printAsync("* Heard manager %08lX %s, stepping down", (unsigned long)mgrId,
+                             g_settings.portable && !theyPortable ? "of a home net" : "with a lower ID");
         startListening();
         return;
       }
@@ -1033,8 +1059,12 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
 
   // Once we follow a manager, ignore other managers while ours is still heard,
   // unless the other one has a lower ID (it wins, and ours will step down).
+  // A portable manager (`set portable on`) loses to a home one whatever the IDs.
   bool newMgr = s_mgrId && mgrId != s_mgrId && (s_role == Role::Member || s_role == Role::Joining);
-  if (newMgr && mgrId > s_mgrId && s_missedBeacons < MISSED_PER_DEPUTY) return;
+  bool newPortable = (p[B_FLAGS] & FLAG_PORTABLE) != 0;
+  bool newLoses = newPortable != s_mgrPortable ? newPortable : mgrId > s_mgrId;
+  if (newMgr && newLoses && s_missedBeacons < MISSED_PER_DEPUTY) return;
+  if (mgrId == s_mgrId || newMgr || !s_mgrId) s_mgrPortable = newPortable;
   if (newMgr) {
     // A deputy taking over keeps the old map: no rejoin. Check it is our deputy
     // by its ID: a manager of another net can have a deputy's address there.
@@ -1340,6 +1370,7 @@ void onPacket(uint8_t type, uint8_t src, const uint8_t* p, size_t plen, int64_t 
         memcpy(name, p + 4, 8);
         name[8] = 0;
         managerAllocate(get32(p), name);
+        if (DirEntry* e = dirFind(get32(p))) e->portable = plen >= 13 && (p[12] & 1);
       }
       break;
     case PKT_DIR:
@@ -1649,8 +1680,9 @@ void printHopSet(Print& out) {
 }
 
 void printStatus(Print& out) {
-  out.printf("Net role:  %s, mode %s, ID %08lX, call %s\r\n", roleName(s_role),
-             g_settings.netMode == NetMode::Static ? "static" : "managed", (unsigned long)s_permId, g_settings.name);
+  out.printf("Net role:  %s, mode %s, ID %08lX, call %s%s\r\n", roleName(s_role),
+             g_settings.netMode == NetMode::Static ? "static" : "managed", (unsigned long)s_permId, g_settings.name,
+             g_settings.portable ? ", portable" : "");
   if (s_role == Role::Member || s_role == Role::Manager || s_role == Role::Joining) {
     out.printf("           address %u, N=%u, S0=%lld", s_sch.myAddr == ADDR_NONE ? 0 : s_sch.myAddr, s_sch.n,
                (long long)s_sch.s0);

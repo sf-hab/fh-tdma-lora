@@ -347,6 +347,24 @@ beacon. If such a node has started a net of its own on the home channel in the m
 gives way as soon as it hears the moved net's manager. Static mode (`set netmode static`)
 has no manager, so it stays on the home channel without monitoring or moves.
 
+## Portable boards (`set portable on`)
+
+A board that leaves with a car or a hiker should not run the home net: if it is the
+manager when it goes, the home boards lose their manager and a deputy has to take over.
+`set portable on` (then `rejoin`, so the manager knows) makes the board:
+
+- never a deputy, and never take over when the manager goes quiet;
+- start a net only when it hears none (out of range, it and its companions still form one);
+- hand a home net it is running to its first deputy, about 15 s after a non-portable deputy
+  is listed, then rejoin as a member (at most once every 10 minutes);
+- step down for a home (non-portable) manager as soon as it hears its beacons twice in step,
+  whatever the IDs. A home manager ignores a portable one. Between two portables, or two home
+  managers, the lower ID wins as before.
+
+Members follow a home manager over a portable one in the same way. Boards before 0.38
+don't know the flag and treat a portable manager like any other. The time source is not
+affected: it is still the best GPS by ID, and GPS time is the same on every board.
+
 ## Link matrix (`links`)
 
 About once a minute every node broadcasts a short link report: for each node it heard in

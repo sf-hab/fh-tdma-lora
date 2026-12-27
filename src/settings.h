@@ -67,6 +67,7 @@ struct Settings {
   bool fixedFreq;           // ham bands: TDMA on one channel (`set freq`), no hopping
   bool netMove;             // fixed frequency: the manager may move the net to a quieter channel
   bool monitor;             // show @CALL texts addressed to other nodes too
+  bool portable;            // managed: never take over as deputy; run a net only when none is heard, and yield it to a home net
   bool ble;                 // Bluetooth LE terminal (Nordic UART Service), applied at boot
 };
 
