@@ -361,7 +361,15 @@ manager when it goes, the home boards lose their manager and a deputy has to tak
   whatever the IDs. A home manager ignores a portable one. Between two portables, or two home
   managers, the lower ID wins as before.
 
-Members follow a home manager over a portable one in the same way. Boards before 0.38
+Members follow a home manager over a portable one in the same way.
+
+**Before a drive or a walk:** `set portable on` on every board that will leave, then `rejoin`
+on each of them, and check `who` on a home board: no travelling board may be listed as the
+manager or a deputy. A board that drives off as the manager takes the role with it: the home
+boards are left to a deputy, and the travelling board keeps running a net of its own. The home
+boards (manager, deputies and time source) should stay put, with `set power` high enough to
+reach the travelling boards. Without `set portable`, start the home boards first and add a
+travelling board last, so it joins as a plain member, and check `who` before leaving. Boards before 0.38
 don't know the flag and treat a portable manager like any other. The time source is not
 affected: it is still the best GPS by ID, and GPS time is the same on every board.
 
@@ -406,10 +414,17 @@ a 120 ms slot, and 250 kHz bandwidth would break the 50-channel rule of Part 15.
 From that and the signal it receives, each node estimates the path loss to every node of
 its net and sends with just enough power for the farthest one to receive it at sensitivity
 (-123 dBm at SF7) plus `set apcmargin` (default 15 dB). It never exceeds `set power`, goes
-up at once when a far node shows up, and comes down 2 dB per 30 s. Nodes not heard for 10
-minutes are forgotten; with nobody to measure it uses `set power`. On the amateur bands this
-is also the "minimum power necessary" of 97.313. `status` shows the power in use and which
-node sets it. CW/RTTY station ID always goes at `set power`.
+up at once when a far node shows up or the path loss to one grows, holds the new level for
+30 s, then comes down 2 dB per 30 s. While any node of the net hasn't been heard for 60 s it
+uses full `set power`, since that node may have moved away. Nodes not heard for 10 minutes
+are forgotten; with nobody to measure it uses `set power`. On the amateur bands this is also
+the "minimum power necessary" of 97.313. `status` shows the power in use and which node sets
+it.
+
+Some packets always go at `set power`: time beacons and the manager's beacons (the only way
+for a board that went out of range to find the net again), and CW/RTTY station ID. So set
+`set power` on the home boards, especially the manager and its deputies, to what a board
+coming back from a drive needs to hear, not to what the bench needs.
 
 
 ### Faster spreading factor for close nets
