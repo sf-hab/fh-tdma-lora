@@ -54,6 +54,10 @@ void onScoutBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLoc
 // handover: the GPS handover beacon sent in our own slot.
 size_t buildPayload(uint8_t* p, bool handover);
 bool beaconing();    // send time beacons in the sync slots
+// Time mode gps: the manager (static: ID 0) sends a time beacon in the one slot
+// per epoch whose hop channel is the acquisition channel, so other nets' scouts
+// and nodes listening for a net find it. It never takes time from anyone.
+bool gpsAcqBeaconing();
 bool handoverDue();  // our own slot should carry a GPS handover beacon
 void printStatus(Print& out);
 const char* stateName();
