@@ -21,4 +21,5 @@ struct NodeApi {
   uint8_t (*curCh)();             // channel its net is on
   bool (*leave)();                // a scout found a better net on the same time (timesrc)
   int (*members)();               // other active nodes in its directory
+  void (*portable)(bool on);      // `set portable on|off`
 };
