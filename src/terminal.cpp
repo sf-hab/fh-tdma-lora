@@ -161,7 +161,11 @@ static const char* const HELP_DIAG =
     "  set ble on|off       Bluetooth LE terminal (phone page, BLE serial apps); reboot to apply\r\n"
     "  update               firmware update over Bluetooth: version, board type, key, last result\r\n"
     "  update abort         stop an update that is being received\r\n"
-    "  reboot               restart the board\r\n";
+    "  reboot               restart the board\r\n"
+#if PLAT_STM32
+    "  bootloader           restart into the STM32 serial bootloader to flash over USB (E77)\r\n"
+#endif
+    ;
 
 static void help(const char* group) {
   struct G { const char* key; const char* alt; const char* text; };
@@ -1063,6 +1067,16 @@ static void runCommand(char* line) {
     Term.print("Rebooting...\r\n");
     Term.flush();
     plat::restart();
+#if PLAT_STM32
+  } else if (!strcasecmp(cmd, "bootloader")) {
+    // E77: the board has no BOOT button, so new firmware goes in through the
+    // chip's serial bootloader reached from here (docs/boards.md).
+    Term.print("Restarting into the STM32 serial bootloader: close this terminal and flash over this port.\r\n"
+               "(Press reset to come back without flashing.)\r\n");
+    Term.flush();
+    delay(100);
+    plat::enterBootloader();
+#endif
   } else {
     Term.printf("Unknown command '%s'. Type help.\r\n", cmd);
   }

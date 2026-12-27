@@ -66,6 +66,9 @@ void startTasks(void (*setupFn)(), void (*loopFn)());
 // each task that draws random numbers: it seeds that task's state from the chip
 // id and the microsecond clock.
 void seedRandom();
+// Restart into the chip's ROM serial bootloader (USB port, 115200 8E1), for
+// flashing over USB on boards without a BOOT button. Never returns.
+void enterBootloader();
 }  // namespace plat
 #endif
 

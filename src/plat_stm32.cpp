@@ -61,7 +61,27 @@ static void clockFromMsi() {
   HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_2);
 }
 
+// `bootloader` command: a word in a backup register (kept through a reset), then
+// a reset. Here, before the clocks are touched, the reset is turned into a jump
+// to the ROM bootloader, so it starts from as clean a state as after power-up.
+static const uint32_t BOOTLOADER_MAGIC = 0xB007B007;
+static const uint32_t SYSMEM_BASE = 0x1FFF0000;  // STM32WL system memory (AN2606)
+
+static void jumpToBootloaderIfAsked() {
+  __HAL_RCC_RTCAPB_CLK_ENABLE();
+  if (TAMP->BKP0R != BOOTLOADER_MAGIC) return;
+  HAL_PWR_EnableBkUpAccess();
+  TAMP->BKP0R = 0;
+  SysTick->CTRL = 0;
+  SysTick->LOAD = 0;
+  SysTick->VAL = 0;
+  __set_MSP(*(volatile uint32_t*)SYSMEM_BASE);
+  ((void (*)(void))(*(volatile uint32_t*)(SYSMEM_BASE + 4)))();
+  for (;;) {}
+}
+
 extern "C" void SystemClock_Config(void) {
+  jumpToBootloaderIfAsked();
   __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
   // Start on MSI so a failed HSE attempt never leaves the CPU without a clock.
   clockFromMsi();
@@ -120,6 +140,13 @@ uint64_t chipId() {
 }
 
 void restart() { NVIC_SystemReset(); }
+
+void enterBootloader() {
+  __HAL_RCC_RTCAPB_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+  TAMP->BKP0R = BOOTLOADER_MAGIC;
+  NVIC_SystemReset();
+}
 
 const char* clockSource() { return s_clk == 1 ? "TCXO" : s_clk == 2 ? "crystal" : "none (internal MSI)"; }
 

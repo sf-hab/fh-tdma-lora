@@ -126,29 +126,50 @@ clock, which is too loose to keep slot time.
 **GPS:** wire it as in [Wiring, E77](wiring.md#ebyte-e77-400m22s-on-the-e77-400mbl-01-board-70-cm-only).
 `set gps` takes the STM32 pin names (`set gps PB7 PB6 PB12` is the default).
 
-### Flashing (no ST-Link needed)
+### Flashing
 
-The STM32 has a serial bootloader in ROM that listens on the same pins as the board's USB
-serial chip. Flashing replaces Ebyte's factory program for good (there is no copy of it to put
-back).
+The E77-400MBL-01 has no BOOT button (its buttons are 复位 = reset, 按键1 and 按键2), and the
+module doesn't bring out the chip's BOOT0 pin, so the very first flash goes in over SWD: the
+RST, SWC, SWD and GND pins at the left end of the top header. A Raspberry Pi 4 can do that with
+OpenOCD (no ST-Link needed); an ST-Link V2 on the same four pins works too. After that, new
+versions go in over the USB cable with the `bootloader` command (below). Flashing replaces
+Ebyte's factory program for good.
 
-1. Build: `pio run -e e77_400m`. The file to flash is `.pio\build\e77_400m\firmware.bin`.
-2. Put the chip in its bootloader: hold the board's **BOOT** button, press and release
-   **RST** (reset), then release BOOT. (A blank chip starts in the bootloader by itself.)
-   If the board has no BOOT button, BOOT0 (pin PH3) has to be held at 3.3 V through a reset.
-3. Write it with either tool, closing any terminal on the port first:
-   - **STM32CubeProgrammer** (free from st.com), command line:
-     `STM32_Programmer_CLI -c port=COM72 br=115200 -w .pio\build\e77_400m\firmware.bin 0x08000000 -v -g 0x08000000`
-     (or in the window: UART, the COM port, Connect, then Erasing & Programming).
-   - **stm32flash** 0.7 or later (an open-source command line tool):
-     `stm32flash -b 115200 -w .pio\build\e77_400m\firmware.bin -v -g 0x0 COM72`
-4. Press RST if it doesn't start by itself. The terminal shows `FH-TDMA ... starting`.
+**First flash, from a Raspberry Pi 4.** Wire four jumper wires, the E77 board powered from its
+own USB cable, its antenna on:
 
-**If the tool says the chip is read-protected** (Ebyte's factory program may be locked), the
-same serial bootloader can unlock it, which erases the whole chip: in STM32CubeProgrammer set
-Read Out Protection to `AA` under Option Bytes (`STM32_Programmer_CLI -c port=COM72 -ob rdp=0xAA`),
-or run `stm32flash -k COM72`. Then put it back in the bootloader (step 2) and flash. Only the
-permanent lock (level 2) can't be undone this way, and nothing suggests Ebyte uses it.
+| E77 top header (left end, next to the 3V3/VCC jumper) | Pi 4 header |
+|---|---|
+| RST (1st pin) | pin 18 (GPIO24) |
+| SWC (2nd pin) | pin 23 (GPIO11) |
+| SWD (3rd pin) | pin 22 (GPIO25) |
+| GND (4th pin) | pin 20 (GND) |
+
+Then on the Pi (nothing here stops other programs or needs a reboot):
+
+    sudo apt install -y openocd
+    git clone https://github.com/sf-hab/fh-tdma-lora ~/fh-e77
+    cd ~/fh-e77 && pio run -e e77_400m
+    # 1. check the wiring: should report an STM32WLE/WL5x
+    sudo openocd -f tools/e77-swd-pi4.cfg -c "init; exit"
+    # 2. clear Ebyte's read protection, if any (erases the whole chip), then unplug and
+    #    replug the E77's USB cable
+    sudo openocd -f tools/e77-swd-pi4.cfg -c "init; reset halt; stm32l4x unlock 0; exit"
+    # 3. flash
+    sudo openocd -f tools/e77-swd-pi4.cfg -c "program .pio/build/e77_400m/firmware.bin 0x08000000 verify reset exit"
+
+The terminal on the E77's USB port (115200) then shows `FH-TDMA ... starting`. The wires can come
+off afterwards.
+
+**Later versions, over USB.** Type `bootloader` in the E77's terminal: it restarts into the
+STM32's serial bootloader on the same USB port. Close the terminal and write the new file with
+either tool (both need the bootloader's even parity, which they set themselves):
+- **STM32CubeProgrammer** (free from st.com):
+  `STM32_Programmer_CLI -c port=COM72 br=115200 -w .pio\build\e77_400m\firmware.bin 0x08000000 -v -g 0x08000000`
+- **stm32flash** 0.7 or later: `stm32flash -b 115200 -w .pio\build\e77_400m\firmware.bin -v -g 0x0 COM72`
+
+Press 复位 (reset) to leave the bootloader without flashing. If the firmware ever doesn't start,
+flash it over SWD again as above.
 
 Saved settings live in the last 4 KB of flash. Both tools normally erase only the pages they
 write, so a new version keeps them; a full chip erase (or an unlock) clears them.
