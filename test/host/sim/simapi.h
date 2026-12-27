@@ -22,4 +22,5 @@ struct NodeApi {
   bool (*leave)();                // a scout found a better net on the same time (timesrc)
   int (*members)();               // other active nodes in its directory
   void (*forceAddr)(uint8_t a);   // test hook: claim this address without asking
+  void (*portable)(bool on);      // `set portable on|off`
 };

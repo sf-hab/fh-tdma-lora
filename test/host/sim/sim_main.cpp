@@ -562,6 +562,43 @@ int main() {
     checkNet("30 s later", nodes, m);
   }
 
+  printf("== 18. Portable boards: never the home net's manager, and back from a drive they join it\n");
+  {
+    // 2026-12-27 drive: W6MRR-88 was manager of the whole home net when the car
+    // left, so the home net lost its manager and the car ran its own. With
+    // `set portable on` the portable starts the net only when it hears none,
+    // hands a home net to a home deputy, never takes over, and yields to a
+    // home manager whatever the IDs.
+    std::vector<int> home = {0, 1, 2, 3, 4, 5, 6, 7};
+    freshNet(home, 8, 900);
+    const int pa = 0, pb = 1;  // portables; pa powers up first and starts the net
+    for (int i : home) apis[i]->portable(i == pa || i == pb);
+    alive[pa] = true; runUntil(now() + 30);
+    CHECK(apis[pa]->role() == MANAGER, "a lone portable should start a net");
+    for (int i : home) alive[i] = true;
+    runUntil(now() + 150);
+    int hm = checkNet("home net", home, -1);
+    CHECK(hm != pa && hm != pb, "a portable (%s) is the home net's manager", hm >= 0 ? names[hm] : "-");
+    // Drive off together, 10 minutes apart.
+    group[pa] = group[pb] = 901;
+    runUntil(now() + 600);
+    std::vector<int> rest = {2, 3, 4, 5, 6, 7};
+    checkNet("home while away", rest, hm);
+    checkNet("car net", {pa, pb}, -1);
+    // Back in range: their manager hears the home manager and yields.
+    group[pa] = group[pb] = 900;
+    double t0 = now();
+    while (now() - t0 < 300) {
+      runUntil(now() + 1);
+      bool ok = apis[hm]->role() == MANAGER;
+      for (int i : home) if (i != hm && apis[i]->role() != MEMBER) ok = false;
+      if (ok) break;
+    }
+    printf("  car rejoined home after %.0f s\n", now() - t0);
+    runUntil(now() + 30);
+    checkNet("all back home", home, hm);
+  }
+
   printf("granted slots with nothing to send: %u\n", borrowedWrong);
 
   printf("collisions (two senders in one slot): %u\n", collisions);

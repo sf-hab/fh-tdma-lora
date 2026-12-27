@@ -25,6 +25,7 @@ set n <2-256>        starting N if this node starts the net (static mode: N for 
 set id <0..N-1>      static mode only: node ID = slot, unique per node
 set time <mode>      auto (GPS, else follow or be the time source) | gps | local (ham bands) [auto]
 set netmove on|off   fixed frequency: manager moves the net off a busy channel [on]
+set portable on|off  a board that travels: never a deputy, hands the net to a home board, yields to a home manager [off]
 set bridge on|off    node at a Pi bridge: $FHB lines on USB, no echo or prompt [off]
 
 -- Radio --
