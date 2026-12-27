@@ -1328,8 +1328,6 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
     s_otherMgrFrame = s_frameCount | 1;
     return;
   }
-  bool oldPortable = s_mgrPortable;
-  if (mgrId == s_mgrId || newMgr || !s_mgrId) s_mgrPortable = newPortable;
   if (newMgr) {
     // A deputy taking over keeps the old map: no rejoin. Check it is our deputy
     // by its ID: a manager of another net can have a deputy's address there.
@@ -1346,11 +1344,9 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
     // away, say. Stay (our deputies take over if ours is gone) until we give up
     // on it. Following it moved everyone near it to a net of one, and most of a
     // net of 100 rejoined when a lone board's beacons landed on our manager's.
-    if (!deputy && !back && newPortable == oldPortable && (p[B_CHUNKS] ? p[B_CHUNKS] : 1) * 2 < s_ourChunks &&
-        s_missedBeacons < MISSED_GIVE_UP) {
-      s_mgrPortable = oldPortable;
+    if (!deputy && !back && newPortable == s_mgrPortable && (p[B_CHUNKS] ? p[B_CHUNKS] : 1) * 2 < s_ourChunks &&
+        s_missedBeacons < MISSED_GIVE_UP)
       return;
-    }
     if (deputy) s_prevMgrId = s_mgrId;
     else if (back) s_prevMgrId = 0;
     if (!deputy && !back) {
@@ -1379,6 +1375,7 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
   s_sch.nextS0 = fromLow32(get32(p + B_NEXTS0), ref);
   portEXIT_CRITICAL(&s_mux);
 
+  s_mgrPortable = newPortable;  // set only once the beacon is taken as our manager's
   s_mgrId = mgrId;
   s_mgrAddr = src;
   memcpy(s_deputies, p + B_DEP, 3);
