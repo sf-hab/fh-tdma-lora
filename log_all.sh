@@ -7,6 +7,8 @@
 #   ./log_all.sh -e 2                 ask every 2 minutes (0 = never ask)
 #   ./log_all.sh -p /dev/ttyUSB0 -p /dev/ttyUSB2    only these boards
 #   ./log_all.sh -a "who,status,gps"  what to ask
+#   ./log_all.sh -t 10                also `timing csv` every 10 minutes (24 h / 72 h
+#                                     timing runs: tools/timing_report.py, docs/timing.md)
 #
 # Files: logs/<date>_<time>/<board>.log, one per board, named after the USB socket
 # (its /dev/serial/by-path name, so a board keeps its file when it comes back as a
@@ -29,12 +31,13 @@ except ImportError:
     sys.exit("python3-serial missing: sudo apt install python3-serial")
 
 CHIPS = ("10c4:ea60", "1a86:55d4", "1a86:7523")   # CP210x, CH9102, CH340
-NATIVE = ("303a", "2886")                         # Espressif, Seeed (XIAO native USB)
+NATIVE = ("303a", "2886", "239a")                 # Espressif, Seeed (XIAO), Adafruit (RAK4631) native USB
 
 ap = argparse.ArgumentParser(prog="log_all.sh", description="Log every board's terminal.")
 ap.add_argument("-e", "--every-min", type=float, default=5, help="ask every N minutes (0 = never)")
 ap.add_argument("-p", "--ports", action="append", default=[], help="only these port(s), comma separated or repeated")
 ap.add_argument("-a", "--ask", default="who,status", help="commands to ask, comma separated")
+ap.add_argument("-t", "--timing-min", type=float, default=0, help="also ask `timing csv` every N minutes (0 = never)")
 ap.add_argument("-d", "--dir", default="logs", help="parent folder for the logs (default logs/)")
 a = ap.parse_args()
 ASK = [c.strip() for c in a.ask.split(",") if c.strip()]
@@ -203,6 +206,7 @@ boards = {}      # key -> Board
 said_bridge = set()
 print("Logging to %s  (Ctrl+C stops)" % LOGDIR, flush=True)
 next_ask = time.time() + 2
+next_timing = time.time() + 30
 next_scan = 0
 try:
     while True:
@@ -244,6 +248,10 @@ try:
                         b.poll()
                     time.sleep(0.02)
             next_ask = time.time() + a.every_min * 60
+        if a.timing_min > 0 and now >= next_timing:
+            for b in boards.values():
+                b.send("timing csv")
+            next_timing = time.time() + a.timing_min * 60
         time.sleep(0.02)
 except KeyboardInterrupt:
     pass

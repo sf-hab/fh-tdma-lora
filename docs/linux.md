@@ -49,7 +49,8 @@ CH9102 chip can be grabbed by `brltty` (a Braille display driver): `sudo apt rem
 | `./upload_all.sh` | Builds and flashes every board |
 
 Options: `-p /dev/ttyUSB0,/dev/ttyUSB2` limits `send_all.sh` and `log_all.sh` to those ports;
-`./send_all.sh -w 3000 scan` waits 3 s for each reply (default 1.5 s); `./log_all.sh -e 2`
+`./send_all.sh -w 3000 scan` waits 3 s for each reply (default 1.5 s); `./log_all.sh -t 10` also asks `timing csv`
+every 10 minutes for a timing run ([Slot timing](timing.md)); `./log_all.sh -e 2`
 asks every 2 minutes (`-e 0` never), `-a who,status,gps` changes what it asks. `-h` on each
 shows the rest.
 
