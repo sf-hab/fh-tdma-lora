@@ -2,7 +2,8 @@
 
 [Back to the README](../README.md)
 
-Ham band use, station ID, orthogonal nets and capacity.
+Ham band use, station ID, orthogonal nets and capacity. Which rules apply on each band
+(power, ID, band edges, emissions, who may use a net) is in [Rules for using the radios](regulatory.md).
 
 `set band 33cm` or `set band 70cm`, then `reboot`. All nodes in a net must use the same band.
 `set band 915` returns to Part 15.
@@ -45,9 +46,9 @@ on, sync word 0x12).
   915 MHz board's RF filter and matching block most of a 433 MHz signal.
 - **Power:** the SX1262 tops out around 22 dBm (160 mW), well under the 10 W PEP
   spread-spectrum limit (97.313(j)).
-- **70cm sharing:** amateurs are secondary to federal radar in 420-450 MHz. Near some
-  military radar sites (PAVE PAWS and others listed in 97.313(f)) power is capped at 50 W
-  EIRP, and 420-430 MHz is closed north of Line A. The 433-435 MHz plan used here stays
+- **70cm sharing:** amateurs are secondary to federal radar in 420-450 MHz. From some
+  areas near military radar sites (listed in 47 CFR 2.106, see 97.313(f)) power is capped at
+  50 W PEP, and 420-430 MHz is closed north of Line A. The 433-435 MHz plan used here stays
   clear of the 432-433 weak-signal and 435-438 satellite segments, but check your local
   band plan and coordinator; some areas use 433-435 MHz for links or ATV.
 - **Voice:** a talker holding PTT for more than 10 minutes would go 10 minutes without an
@@ -62,10 +63,10 @@ firmware default) and orthogonal nets (nets sharing one seed, offset 12 channels
 they never share a channel). Orthogonal mode is set with `set group` and `set netnum` (below). The spread spectrum rules (47 CFR 97.305 for which bands
 allow SS, 97.311 for the conditions) are what apply. As we read them:
 
-- **Public documentation:** the technical characteristics, including how the hop sequence
-  is generated, must be documented publicly. This README, `src/hopseq.h` and the design doc
-  do that (SHA-256 of the net call, SipHash, a Fisher-Yates shuffle per 127-slot epoch, the
-  adaptive skip mask sent in the beacon) once the repository or a copy of them is public.
+- **Public documentation:** the current Part 97 text (97.309, 97.311) doesn't require hop
+  sequences to be published, but the project does so anyway so that anyone can follow a net: this README,
+  `src/hopseq.h` and the design doc (SHA-256 of the net call, SipHash, a Fisher-Yates
+  shuffle per 127-slot epoch, the adaptive skip mask sent in the beacon).
 - **Power:** at most 10 W PEP. These boards top out at 22 dBm (160 mW); adaptive power
   (`set apc on`, the default) keeps each node at the least power that reaches its net.
 - **Station ID:** every station identifies with its own call sign (97.119): `set mycall`,
