@@ -105,5 +105,7 @@ That's a working net.
 - **GPS, audio and push-to-talk wiring:** [Wiring](wiring.md).
 - **Position reports, voice, busy channels and more:** [Using the net](using-the-net.md).
 - **Every command:** [Terminal commands](commands.md), or `help` on a board.
+- **Which rules apply:** [Rules for using the radios](regulatory.md) (Part 15 on 915, Part 97
+  on the amateur bands).
 - **Amateur bands (33 cm, 70 cm):** [Part 97](part97.md). Each node call sign must then be
   your amateur call sign, such as W6MRR or W6MRR-2.
