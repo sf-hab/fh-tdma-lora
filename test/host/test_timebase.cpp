@@ -1,7 +1,7 @@
 // Host test for the clock discipline in timebase.cpp: a local crystal 23 ppm
 // fast, PPS edges with +-8 us jitter, then a 100 s PPS gap (holdover), then a
 // glitch reading. Build and run from this folder:
-//   g++ -std=gnu++17 -I tb -I sim -I ../../include -I ../../src test_timebase.cpp ../../src/timebase.cpp -o tbt && ./tbt
+//   g++ -std=gnu++17 -I tb -I sim -I ../../include -I ../../src test_timebase.cpp ../../src/timebase.cpp ../../src/timing.cpp -o tbt && ./tbt
 #include "Arduino.h"
 #include "../../src/settings.h"
 #include "../../src/timebase.h"

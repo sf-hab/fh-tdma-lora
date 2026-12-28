@@ -3,7 +3,7 @@
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
 or the 33 cm and 70 cm amateur bands under Part 97. Time comes from GPS (PPS) where a
 node has it, and otherwise from a node the net chooses as its time source. Current
-version: **0.38.0**.
+version: **0.38.2**.
 
 | Board | Radio | PlatformIO env |
 |-------|-------|----------------|
@@ -49,6 +49,7 @@ Bluetooth, and can be installed to the home screen (docs/phone.md).
 | [Noise survey](docs/noise-survey.md) | Wardriving: map where the band is noisy, real signals or receiver overload |
 | [Terminal commands](docs/commands.md) | Every command, grouped |
 | [Time, GPS and a bench test](docs/time-and-gps.md) | How nodes agree on time with or without GPS, a bench test, GPS noise that prevents a fix |
+| [Slot timing](docs/timing.md) | The timing budget of a slot, what `timing` measures, and how to run and report a 24-hour or 72-hour timing test |
 | [Phone terminal](docs/phone.md) | Run a node from a phone over USB or Bluetooth (Android Chrome; iPhone with Bluefy): buttons, node list, map, texts, saved log |
 | [Firmware update over Bluetooth](docs/firmware-update.md) | New firmware from the phone page, no cable: signed files, board type check, goes back by itself if the new firmware fails |
 | [Pi bridge](https://github.com/sf-hab/fhtdma-pi) (separate repo) | Raspberry Pi at a high site joining nets: `@CALL` and `@ALL` across nets, Pi-to-Pi over Ethernet, link page in a browser |

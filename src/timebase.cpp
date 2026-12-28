@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "config.h"
 #include "plat.h"
+#include "timing.h"
 
 namespace timebase {
 
@@ -66,7 +67,25 @@ int64_t toNetwork(int64_t local) {
 }
 int64_t nowUs() { return toNetwork(localUs()); }
 
-static void applyOffset(int64_t newOffset, int64_t local) {
+// What a sync did, for the timing statistics (timing.h), recorded outside the lock.
+enum class SyncResult { First, Slewed, Outlier, Step };
+
+static SyncResult applyOffsetLocked(int64_t newOffset, int64_t local, int64_t& corrOut);
+
+static void applyOffset(int64_t newOffset, int64_t local, timing::Hist hist) {
+  int64_t corr = 0;
+  SyncResult r = applyOffsetLocked(newOffset, local, corr);
+  if (r == SyncResult::Slewed) {
+    timing::add(hist, (int32_t)corr);
+  } else if (r == SyncResult::Outlier) {
+    timing::count(timing::SyncOutliers);
+  } else if (r == SyncResult::Step) {
+    timing::count(timing::SyncSteps);
+  }
+}
+
+static SyncResult applyOffsetLocked(int64_t newOffset, int64_t local, int64_t& corrOut) {
+  SyncResult result = SyncResult::First;
   portENTER_CRITICAL(&s_mux);
   if (s_lastSyncLocal < 0) {
     s_lastCorrection = 0;
@@ -77,12 +96,14 @@ static void applyOffset(int64_t newOffset, int64_t local) {
     int64_t corr = newOffset - pred;  // phase error of the prediction
     int64_t interval = local - s_lastSyncLocal;
     s_lastCorrection = corr;
+    corrOut = corr;
     if (corr > STEP_US || corr < -STEP_US) {
       if (s_rateSamples >= LOCK_SAMPLES && s_outliers < MAX_OUTLIERS) {
         s_outliers++;  // locked: one odd reading doesn't move the clock
         portEXIT_CRITICAL(&s_mux);
-        return;
+        return SyncResult::Outlier;
       }
+      result = SyncResult::Step;
       s_offset = newOffset;  // a real step (new master, GPS reacquired)
       s_slew = 0;
       s_ratePpb = 0;
@@ -99,11 +120,13 @@ static void applyOffset(int64_t newOffset, int64_t local) {
       }
       s_offset = pred;  // continue from where the clock is now...
       s_slew = corr;    // ...and slew the error in
+      result = SyncResult::Slewed;
     }
     s_outliers = 0;
   }
   s_lastSyncLocal = local;
   portEXIT_CRITICAL(&s_mux);
+  return result;
 }
 
 Quality quality() {
@@ -135,7 +158,7 @@ int32_t ratePpb() { return s_ratePpb; }
 
 void syncFromBeacon(int64_t remoteUs, int64_t local) {
   if (!autoFrom(Src::Beacon)) return;
-  applyOffset(remoteUs - local, local);
+  applyOffset(remoteUs - local, local, timing::SyncBeacon);
 }
 
 static int s_gpsFixSecs = 0;
@@ -161,7 +184,7 @@ void syncFromPps(int64_t utcUs, int64_t local) {
   s_ppsRun = next ? s_ppsRun + 1 : 1;
   s_ppsUtc = utcUs;
   s_ppsLocal = local;
-  if (g_settings.timeMode == TimeMode::Gps || autoFrom(Src::Pps)) applyOffset(utcUs - local, local);
+  if (g_settings.timeMode == TimeMode::Gps || autoFrom(Src::Pps)) applyOffset(utcUs - local, local, timing::SyncPps);
 }
 
 bool ppsFresh() { return s_ppsLocal >= 0 && s_ppsRun >= 3 && localUs() - s_ppsLocal < 3500000; }
