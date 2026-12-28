@@ -40,6 +40,14 @@ static uint8_t s_addr = 0xFF;
 static uint32_t s_heardMs = 0;
 static uint32_t s_takeoverAt = 0;    // follower: become the source at this time (0 = not planned)
 static uint32_t s_betterGpsMs = 0;   // Gps: a better GPS source heard (we stay quiet)
+// A GPS board that has heard a better GPS source stays quiet this long after
+// last hearing it, plus a random part so several such boards don't all start
+// at once. Longer than a scout (the source is away 17 s) plus a few lost
+// beacons: a quiet board that starts again too soon sends in the same sync
+// slots as the source, the two never hear each other, and members drop off.
+static const uint32_t BETTER_GPS_HOLD_MS = 75000;
+static const uint32_t BETTER_GPS_JITTER_MS = 30000;
+static uint32_t s_betterGpsHold = BETTER_GPS_HOLD_MS;
 // Gps, not beaconing: the best GPS source heard on our own net, the one whose
 // beacons the net follows. A scout compares other nets' sources with it.
 static uint32_t s_netGpsId = 0;
@@ -476,6 +484,7 @@ void onBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLocal) {
         int64_t err = remote - timebase::toNetwork(rxLocal);
         if (err > STEP_US || err < -STEP_US) gpsSecondsCheck(remote, rxLocal, srcAddr, id);
         else if (better(kind, id, KIND_GPS, myId())) {
+          if (!ago(s_betterGpsMs, s_betterGpsHold)) s_betterGpsHold = BETTER_GPS_HOLD_MS + (uint32_t)random(0, BETTER_GPS_JITTER_MS);
           s_betterGpsMs = now;
           if (!ago(s_netGpsMs, LOST_MS) || id == s_netGpsId || better(KIND_GPS, id, KIND_GPS, s_netGpsId)) {
             s_netGpsId = id;
@@ -555,7 +564,7 @@ size_t buildPayload(uint8_t* p, bool handover) {
 bool beaconing() {
   if (g_settings.timeMode != TimeMode::Auto) return false;
   if (s_st == St::Free) return true;
-  return s_st == St::Gps && !ago(s_betterGpsMs, LOST_MS);
+  return s_st == St::Gps && !ago(s_betterGpsMs, s_betterGpsHold);
 }
 
 bool gpsAcqBeaconing() {

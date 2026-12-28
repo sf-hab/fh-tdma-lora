@@ -92,7 +92,7 @@ static const char* const HELP_NET =
     "  scout                listen on the acquisition channel now for other nets (17 s)\r\n"
     "  set call <CALL>      net call sign (all nodes in a net must match)\r\n"
     "  set mycall <CALL>    this node's own call sign, 1-8 chars, e.g. KD2ABC-7 (unique)\r\n"
-    "  set group <CALL>|off orthogonal nets: shared group call seeds the hops (off = independent)\r\n"
+    "  set group <CALL>|off orthogonal nets (33cm only): shared group call seeds the hops\r\n"
     "  set netnum <0-9>     orthogonal nets: this net's number in the group (each net its own)\r\n"
     "  set netmode <mode>   managed (net manager assigns slots) | static (slot = id)\r\n"
     "  set listen <s>       seconds to listen for a manager before starting a net\r\n"
@@ -220,7 +220,7 @@ static void showSettings() {
   Term.printf("  call      %s\r\n", g_settings.call);
   if (g_settings.hopGroup[0])
     Term.printf("  group     %s, netnum %u (orthogonal%s)\r\n", g_settings.hopGroup, g_settings.netNum,
-                  g_settings.band == Band::Ham70 ? "; ignored on 70cm" : "");
+                  g_settings.band == Band::Ham70 ? "; ignored on 70cm" : g_settings.band == Band::Ham33 ? "" : "; ignored on 915");
   else
     Term.print("  group     off (independent hopping from the net call)\r\n");
   Term.printf("  mycall    %s\r\n", g_settings.name);
@@ -359,6 +359,10 @@ static void cmdSet(char* key, char* val, bool extra) {
         Term.print("group call must be 1-10 characters, or off\r\n");
         return;
       }
+      if (g_settings.band == Band::Ism915) {
+        Term.print("915 (Part 15.247(h)): no orthogonal nets, separate nets may not coordinate hops. Use band 33cm\r\n");
+        return;
+      }
       for (char* p = val; *p; p++) *p = toupper(*p);
       strlcpy(g_settings.hopGroup, val, sizeof(g_settings.hopGroup));
     }
@@ -366,6 +370,7 @@ static void cmdSet(char* key, char* val, bool extra) {
     rejoin = true;
     if (!g_settings.hopGroup[0]) Term.printf("Independent hopping from the net call %s\r\n", g_settings.call);
     else if (g_settings.band == Band::Ham70) Term.print("70cm has only 10 channels: group is saved but ignored there\r\n");
+    else if (g_settings.band != Band::Ham33) Term.print("group is saved but used only on 33cm\r\n");
     else Term.printf("Orthogonal: hops from group %s, net number %u (every node of this net needs the same group and netnum)\r\n",
                        g_settings.hopGroup, g_settings.netNum);
   } else if (!strcasecmp(key, "netnum")) {
@@ -642,8 +647,8 @@ static void cmdSet(char* key, char* val, bool extra) {
   } else if (!strcasecmp(key, "base70")) {
     float mhz = atof(val);
     uint32_t khz = (uint32_t)(mhz * 1000.0f + 0.5f);
-    if (khz < 420000 || khz > 448200) {
-      Term.print("base70 must be 420.0-448.2 MHz (10 channels 200 kHz apart must fit in 420-450)\r\n");
+    if (khz < BASE70_MIN_KHZ || khz > BASE70_MAX_KHZ) {
+      Term.print("base70 must be 420.1-448.1 MHz (all 10 channels, 125 kHz wide, inside 420-450)\r\n");
       return;
     }
     g_settings.base70kHz = khz;

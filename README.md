@@ -64,6 +64,7 @@ Bluetooth, and can be installed to the home screen (docs/phone.md).
 | [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 and XIAO audio and PTT (with the V2 pin-card labels), E22 module, RAK slots, slot pulse |
 | [Using the net](docs/using-the-net.md) | Voice, position reports, texts, busy channels and blocks, fixed-frequency nets, adaptive power, spreading factor and bandwidth, power save |
 | [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S, RAK WisBlock, Ebyte E77 |
+| [Rules for using the radios](docs/regulatory.md) | FCC Part 15 and Part 97: power, station ID, band edges, emissions, equipment, who may use a net, what hasn't been measured |
 | [Amateur bands (Part 97)](docs/part97.md) | 33 cm and 70 cm, station ID, orthogonal nets, capacity |
 | [Noise survey](docs/noise-survey.md) | Wardriving: map where the band is noisy, real signals or receiver overload |
 | [Terminal commands](docs/commands.md) | Every command, grouped |
