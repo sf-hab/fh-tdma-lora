@@ -26,7 +26,7 @@ by 11 of them.
   "Opening the page" below.
 
 Tried so far: Chrome on a Samsung Galaxy S23 over USB and Bluetooth, Chrome on a Windows PC
-over Web Serial, and Chrome on an old Samsung Galaxy S7 with an OTG cable. Over a cable the
+over Web Serial, and an old Samsung Galaxy S7 with an OTG cable. Over a cable the
 phone powers the board, so an older phone may slow down, warm up or drain quickly; Bluetooth,
 or a board with its own battery, takes that load off the phone.
 
