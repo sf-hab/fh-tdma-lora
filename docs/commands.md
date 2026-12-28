@@ -82,6 +82,7 @@ pinscan              find which GPIO a signal (e.g. GPS TX) is wired to
 help [group]         command list; help network|radio|messaging|gps|diagnostics for one group
 set                  all current settings
 stats [reset]        per-node packet counts, loss, RSSI, time error; failed retunes; packets by type
+timing [csv|reset]   slot timing: sync error, slot and TX start delay, guard margins, late TX, missed slots (docs/timing.md)
 test on|off          ping in every own slot (hop on) or every interval (hop off)
 range on|off         range test feed for the phone page's Range tab (not saved, off at boot):
                      $RX,<call>,<type>,<rssi>,<snr>,<its dBm>,<channel>  every packet heard

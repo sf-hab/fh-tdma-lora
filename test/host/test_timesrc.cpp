@@ -1,7 +1,7 @@
 // Host test for the time source choice (timesrc.cpp, time mode auto) on one node:
 // start with nothing heard, give way to a better source, take over when it goes
 // quiet, GPS lock and the GPS handover. Build and run from this folder:
-//   g++ -std=gnu++17 -I tb -I sim -I ../../include -I ../../src test_timesrc.cpp ../../src/timesrc.cpp ../../src/timebase.cpp ../../src/packet.cpp -o tst && ./tst
+//   g++ -std=gnu++17 -I tb -I sim -I ../../include -I ../../src test_timesrc.cpp ../../src/timesrc.cpp ../../src/timebase.cpp ../../src/timing.cpp ../../src/packet.cpp -o tst && ./tst
 #include "Arduino.h"
 #include "../../src/settings.h"
 #include "../../src/timebase.h"
