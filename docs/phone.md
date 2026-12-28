@@ -25,6 +25,11 @@ by 11 of them.
 - The page opened over **https** (USB and Bluetooth are refused on plain http). See
   "Opening the page" below.
 
+Tried so far: Chrome on Android over USB and Bluetooth, Chrome on a Windows PC
+over Web Serial, and an old Samsung Galaxy S7 with an OTG cable. Over a cable the
+phone powers the board, so an older phone may slow down, warm up or drain quickly; Bluetooth,
+or a board with its own battery, takes that load off the phone.
+
 ## Connecting
 
 1. Plug the board into the phone. If Android offers to open another app for the
