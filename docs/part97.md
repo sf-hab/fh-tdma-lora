@@ -79,7 +79,7 @@ Band cautions:
 - **70cm:** the 10 channels at 433.1-434.9 MHz sit near satellite and weak-signal segments
   in some band plans. Check your local band plan or frequency coordinator, and move the plan
   if needed with `set base70 <MHz>`: the frequency of the first of the 10 channels,
-  420.0-448.2 MHz, so that all 10 (1.8 MHz in all) stay inside 420-450. Every node of the
+  420.1-448.1 MHz, so that all 10 (1.8 MHz in all, each 125 kHz wide) stay inside 420-450. Every node of the
   net must use the same base, like the net call. The default station ID frequency moves with
   it (0.6 MHz above the base, 433.7 MHz by default) unless `set idfreq` is set. With only
   10 channels, a net on one frequency may suit 70cm better: `set freq <MHz>` runs TDMA on
@@ -105,7 +105,10 @@ set group off          back to independent hopping from the net call
 
 All nets of a group must share one time source (GPS, or one time source heard by all),
 otherwise their slots drift apart and the channel offset no longer protects them. Orthogonal
-mode works on 915 and 33cm (127 channels). On 70cm (10 channels) the group is ignored. The
+mode works on 33cm only (127 channels). On 915 the firmware refuses `set group`: Part 15.247(h)
+forbids coordinating separate hopping systems to avoid each other (see
+[Rules for using the radios](regulatory.md#adapting-and-coordinating-15247h)), and a group
+saved earlier is ignored there. On 70cm (10 channels) the group is ignored. The
 adaptive hop set is off in orthogonal mode, since a substitute channel could land on another
 net's channel; listen before talk and the channel survey still work. `status` shows the group.
 
@@ -119,7 +122,7 @@ and the band:
   nodes a 31 s frame. In practice, nets of up to about 16 nodes hold together today (12 boards
   on hardware, about 16 in the net simulator); bigger nets can break into several and are
   not yet reliable.
-- **Orthogonal nets (915 / 33cm):** up to 10 nets per area with no collisions between them,
+- **Orthogonal nets (33cm):** up to 10 nets per area with no collisions between them,
   so about 1,000 nodes at 100 per net, or about 2,500 at the 255 maximum.
 - **Independent nets:** no fixed limit. Two independent nets land on the same channel in
   about 1 slot in 127, so each extra net nearby adds a little loss. With 10 busy nets in

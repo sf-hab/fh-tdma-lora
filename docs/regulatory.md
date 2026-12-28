@@ -66,12 +66,10 @@ does not allow is coordinating separate hopping systems "for the express purpose
 avoiding the simultaneous occupancy of individual hopping frequencies."
 
 That rule is why independent hopping (each net seeded from its own net call) is the
-default. **Orthogonal nets (`set group` with `set netnum`) are exactly that kind of
-coordination: several nets share one seed and stay 12 channels apart so they never land
-on the same channel. The firmware currently allows it on 915.** Our reading is that it
-should not be used on 915 unless the nets together count as one system run by one
-operator, and nobody has asked the FCC whether they do. Use orthogonal nets on 33cm, where
-Part 97 has no such rule.
+default, and the only mode on 915. Orthogonal nets (`set group` with `set netnum`) are
+exactly that kind of coordination: several nets share one seed and stay 12 channels apart
+so they never land on the same channel. The firmware refuses `set group` on 915 and ignores
+a group saved earlier. Orthogonal nets work on 33cm, where Part 97 has no such rule.
 
 ### Power and antennas (15.247(b), 15.203)
 
@@ -233,10 +231,9 @@ past the 10-minute ID; release it at least that often.
 Emissions must stay inside the band (97.307(b)).
 
 - **33 cm:** channels at 902.3-927.5 MHz sit well inside 902-928 MHz.
-- **70 cm:** `set base70` accepts a first channel of 420.0-448.2 MHz. At the ends of that
-  range a channel's centre sits exactly on 420.0 or 450.0 MHz, so half the 125 kHz signal
-  falls outside the band. **Keep `base70` between 420.1 and 448.1 MHz.** The firmware does
-  not check this yet. `set idfreq` accepts 420.0-450.0 and 902.0-928.0 MHz; keep the ID at
+- **70 cm:** `set base70` sets the first of the 10 channels. With a first channel at
+  420.0 MHz (or 448.2 MHz, which puts the last at 450.0) half of an end channel's 125 kHz signal
+  falls outside the band, so the firmware accepts only 420.1-448.1 MHz. `set idfreq` accepts 420.0-450.0 and 902.0-928.0 MHz; keep the ID at
   least a few kHz inside the band.
 - **33 cm, Colorado and Wyoming** (39°-42° N, 103°-108° W): no amateur transmissions on
   902.4-902.6, 904.3-904.7, 925.3-925.7 and 927.3-927.7 MHz (97.303(n)(3)). The firmware
@@ -303,8 +300,8 @@ firmware. Until it has, the claims above are design intent:
 
 ## Points that are unsettled
 
-- Whether orthogonal nets (`set group`) on 915 are allowed under 15.247(h). Our reading:
-  not between separately run nets.
+- Whether nets run together by one operator could count as one hopping system under
+  15.247(h), which would allow orthogonal nets on 915. The firmware assumes not.
 - Whether a dev board with this firmware counts as home-built under 15.23, and how the
   five-device limit applies to a bench of more nodes.
 - Whether a single-frequency LoRa net on 70 cm counts as spread spectrum or as data with a

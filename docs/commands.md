@@ -17,7 +17,7 @@ scout                listen on the acquisition channel now for one epoch (17 s) 
                      other nets' time sources and how far their time is from ours
 set call <CALL>      net call sign: seeds the hops, keeps nets apart (same on every node)
 set mycall <CALL>    own call sign, 1-8 characters, unique on the net (needed on ham bands)
-set group <CALL>|off orthogonal nets: shared group call seeds the hops [off]
+set group <CALL>|off orthogonal nets, 33cm only: shared group call seeds the hops [off]
 set netnum <0-9>     orthogonal nets: this net's number in the group [0]
 set netmode <mode>   managed | static [managed]
 set listen <s>       how long to listen for a manager before starting a net [20]
@@ -43,7 +43,7 @@ set bw 125|62.5      bandwidth kHz; 62.5 only at sf 5 (about 3 dB more range) [1
 set hop on|off       TDMA + hopping, needs time auto or gps [on]
 set ch <0-126>       fixed channel (hop off, ham bands) and time acquisition channel [63]
 set freq <MHz>|hop   ham bands: TDMA on one channel (the home channel), no hopping [hop]
-set base70 <MHz>     70cm: first of the 10 channels, 420.0-448.2 [433.1]
+set base70 <MHz>     70cm: first of the 10 channels, 420.1-448.1 [433.1]
 set block <MHz>[-<MHz>]    leave a known transmitter's channels out of the hop set
 set unblock <MHz>[-<MHz>]  put them back; set block clear removes all
 set hopadapt on|off  skip channels the survey finds busy [on]
