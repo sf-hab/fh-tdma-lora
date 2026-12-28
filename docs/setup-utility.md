@@ -10,4 +10,11 @@ this firmware for every board. On Linux, see [Linux and Raspberry Pi](linux.md) 
 Download, instructions and source: https://github.com/sf-hab/fhtdma-install
 
 A new release of the utility appears there within about 6 hours of a new firmware
-version (`FW_VERSION` in `include/config.h`) reaching `main`.
+version (`FW_VERSION` in `include/config.h`) reaching `main`; the release notes name the
+firmware version it carries.
+
+The utility flashes the ESP32 boards it lists: Heltec V3 and V2, LilyGO T3 and T-Beam (915 and
+433 MHz), XIAO ESP32-S3 + Wio-SX1262, the E22 board and, from release setup-0.38.0 on, the
+T-Beam Supreme (flashing a Supreme through the utility hasn't been tried yet; after a manual
+bootloader upload, press RST). The RAK boards are not in it: they have an nRF52840, which the
+utility can't flash, so flash those with PlatformIO (see [Other boards](boards.md)).

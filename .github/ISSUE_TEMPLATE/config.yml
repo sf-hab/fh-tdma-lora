@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup utility problems
+    url: https://github.com/sf-hab/fhtdma-install/issues
+    about: Open it in that repository.
+  - name: Phone terminal problems
+    url: https://github.com/sf-hab/fhtdma-web/issues
+    about: Open it in that repository.
+  - name: Pi bridge problems
+    url: https://github.com/sf-hab/fhtdma-pi/issues
+    about: Open it in that repository.
