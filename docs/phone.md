@@ -18,15 +18,16 @@ by 11 of them.
 
 ## What you need
 
-- An Android phone with USB host (OTG): nearly all current phones. A USB-C to USB-C
-  cable, or an OTG adapter for a USB-A cable.
+- An Android phone and a USB cable from the phone to the board. A phone with a USB-C
+  port takes a plain USB-C cable (USB-C to USB-C, or USB-C to the board's micro-USB). An
+  older phone with a micro-USB port needs an OTG cable or adapter.
 - Chrome on the phone.
 - Or, without a cable: Bluetooth on the phone and `set ble on` on the node (below).
 - The page opened over **https** (USB and Bluetooth are refused on plain http). See
   "Opening the page" below.
 
 Tried so far: Chrome on a Samsung Galaxy S23 over USB and Bluetooth, Chrome on a Windows PC
-over Web Serial, and an old Samsung Galaxy S7 with an OTG cable. Over a cable the
+over Web Serial, and an old Samsung Galaxy S7 (micro-USB) with an OTG cable. Over a cable the
 phone powers the board, so an older phone may slow down, warm up or drain quickly; Bluetooth,
 or a board with its own battery, takes that load off the phone.
 
