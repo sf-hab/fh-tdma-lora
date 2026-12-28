@@ -175,7 +175,7 @@ void settingsLoad() {
   g_settings.monitor = prefs.getBool("mon", g_settings.monitor);
   g_settings.portable = prefs.getBool("port", g_settings.portable);
   g_settings.base70kHz = prefs.getULong("b70", g_settings.base70kHz);
-  if (g_settings.base70kHz < 420000 || g_settings.base70kHz > 448200) g_settings.base70kHz = (uint32_t)(CH70_BASE_MHZ * 1000.0f + 0.5f);
+  if (g_settings.base70kHz < BASE70_MIN_KHZ || g_settings.base70kHz > BASE70_MAX_KHZ) g_settings.base70kHz = (uint32_t)(CH70_BASE_MHZ * 1000.0f + 0.5f);
   g_settings.narrowBw = prefs.getBool("nbw", false) && g_settings.sf == 5;
 #ifdef RADIO_SX1262
   if (g_settings.sf < 5 || g_settings.sf > 7) g_settings.sf = LORA_SF;
@@ -282,7 +282,9 @@ uint8_t netTag() { return s_netTag; }
 float loraBwKHz() { return g_settings.narrowBw ? 62.5f : LORA_BW_KHZ; }
 float ch70BaseMHz() { return g_settings.base70kHz / 1000.0f; }
 
-bool orthMode() { return g_settings.hopGroup[0] && g_settings.band != Band::Ham70; }
+// Orthogonal nets only on 33cm: on 915, Part 15.247(h) forbids coordinating separate hopping
+// systems to avoid each other, and 70cm has only 10 channels. A saved group is ignored elsewhere.
+bool orthMode() { return g_settings.hopGroup[0] && g_settings.band == Band::Ham33; }
 
 const char* bandName(Band b) {
   switch (b) {

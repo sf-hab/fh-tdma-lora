@@ -303,6 +303,10 @@
 // Stays inside 433-435 MHz, clear of the 432-433 weak-signal and 435-438 satellite segments.
 #define CH70_BASE_MHZ  433.1f
 #define CH70_COUNT     10
+// `set base70` range: the first channel's centre, so that all 10 channels (125 kHz wide) stay
+// inside 420-450 MHz with room for the signal's skirts.
+#define BASE70_MIN_KHZ 420100
+#define BASE70_MAX_KHZ 448100
 
 // ---- TDMA timing (design doc defaults) ----
 #define SLOT_US        120000       // T: slot time; fits a 57-byte packet (Codec2 2400 voice)
@@ -323,6 +327,6 @@
 #define PKT_PAYLOAD_MAX 51
 #define PKT_MAX_LEN    (PKT_HEADER_LEN + PKT_PAYLOAD_MAX)   // 57 bytes
 
-#define FW_VERSION     "0.38.2"
+#define FW_VERSION     "0.38.3"
 // The phone terminal page, printed at boot and under `help`.
 #define PHONE_URL      "https://sf-hab.github.io/fhtdma-web/"
