@@ -1,3 +1,21 @@
+<!-- project header: keep the same in fh-tdma-lora, fhtdma-install, fhtdma-pi and fhtdma-web -->
+<img src="docs/logo.svg" width="48" height="48" alt="FH-TDMA LoRa logo">
+
+**FH-TDMA LoRa**: frequency-hopping LoRa networking, licence-free or amateur.
+This repository is the node firmware.
+
+| I want to... | Go to |
+|---|---|
+| install a node | [Setup utility](https://github.com/sf-hab/fhtdma-install/releases/latest) (Windows, Linux) |
+| use my radio | [Phone terminal](https://sf-hab.github.io/fhtdma-web/) (browser, USB or Bluetooth) |
+| build or develop | [Firmware](https://github.com/sf-hab/fh-tdma-lora) and hardware documentation |
+| connect networks | [Raspberry Pi bridge](https://github.com/sf-hab/fhtdma-pi) |
+
+To send a first message you don't need to clone anything: flash two boards with the setup
+utility, then open the phone terminal.
+
+---
+
 # FH-TDMA LoRa node firmware
 
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
@@ -325,6 +343,33 @@ test/host/sim/     12-node simulation of the net manager (join, growth, duplicat
                    names, failover, two nets merging, long-text slot grants, portables
                    leaving and coming back); see sim_main.cpp for the build
 ```
+
+## Status
+
+Experimental, before 1.0. The version is at the top of this file (`FW_VERSION` in
+`include/config.h`); `main` is always the newest, and there are no separate firmware
+releases: each [setup utility release](https://github.com/sf-hab/fhtdma-install/releases)
+carries the firmware for every board, built from a named commit of this repository. Which
+boards have run on hardware and which are compile-checked only is listed under the board
+table above. The aim for 1.0: the net proven to stay together in field use, and easy for
+someone new to set up.
+
+## Known limitations
+
+- Every board in a net should run the same firmware version.
+- Nets of more than about 16 boards have only been simulated, and the simulator shows the
+  current firmware losing hold of one net above that. A fix is drafted (pull request 9).
+- No encryption and no authentication: anyone with the firmware and your net call can join
+  or listen. (Encryption isn't allowed on the amateur bands anyway.)
+- GPS modules are read at 9600 baud only.
+- Voice needs a microphone, amplifier and PTT wired to the board, and is experimental.
+- Bluetooth (`set ble on`) takes one phone at a time and has no PIN.
+- The RAK (nRF52840) boards are flashed with PlatformIO, not the setup utility.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) (report security problems
+privately, not as an issue).
 
 ## Contact
 
