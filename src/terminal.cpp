@@ -18,6 +18,7 @@
 #include "timebase.h"
 #include "timesrc.h"
 #include "links.h"
+#include "timing.h"
 #include <stdarg.h>
 
 namespace terminal {
@@ -152,6 +153,7 @@ static const char* const HELP_DIAG =
     "-- Diagnostics --\r\n"
     "  set                  show all settings\r\n"
     "  stats [reset]        per-node packet counts, loss, RSSI, time error\r\n"
+    "  timing [csv|reset]   slot timing: sync error, late TX, missed slots, guard use\r\n"
     "  test on|off          test mode: send a ping every interval, log what is heard\r\n"
     "  set interval <ms>    test ping interval when hop is off (200-60000)\r\n"
     "  range on|off         range test feed for the phone page: $RX/$BY/$FR lines (not saved)\r\n"
@@ -1053,6 +1055,17 @@ static void runCommand(char* line) {
       Term.print("Stats cleared.\r\n");
     } else {
       app::printStats(Term);
+    }
+  } else if (!strcasecmp(cmd, "timing")) {
+    if (a1 && !strcasecmp(a1, "reset")) {
+      timing::reset();
+      Term.print("Timing statistics cleared.\r\n");
+    } else if (a1 && !strcasecmp(a1, "csv")) {
+      timing::printCsv(Term);
+    } else if (a1) {
+      Term.print("usage: timing [csv|reset]\r\n");
+    } else {
+      timing::print(Term);
     }
   } else if (!strcasecmp(cmd, "audio")) {
     cmdAudio(a1, a2, a3 != nullptr);

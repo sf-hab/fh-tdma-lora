@@ -5,6 +5,8 @@
 #   .\log_all.ps1                         # all boards found, who/status every 5 min
 #   .\log_all.ps1 -EveryMin 2             # ask more often (0 = never ask)
 #   .\log_all.ps1 -Ports COM3,COM5        # only these ports
+#   .\log_all.ps1 -TimingMin 10           # also `timing csv` every 10 min (24 h / 72 h
+#                                         # timing runs: tools\timing_report.py, docs\timing.md)
 #   log_all.bat                           # same, from cmd or a shortcut
 #
 # Files: logs\<date>_<time>\COMx.log, one per board, plus all.log with every
@@ -16,16 +18,17 @@
 param(
     [Parameter()][string[]]$Ports = @(),
     [Parameter()][double]$EveryMin = 5,
-    [Parameter()][string[]]$Ask = @("who", "status")
+    [Parameter()][string[]]$Ask = @("who", "status"),
+    [Parameter()][double]$TimingMin = 0
 )
 
 $Ports = @($Ports | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 if ($Ports.Count -eq 0) {
     $Ports = @(Get-CimInstance Win32_PnPEntity |
-        Where-Object { $_.PNPDeviceID -match "VID_10C4&PID_EA60|VID_1A86&PID_55D4|VID_1A86&PID_7523" -and $_.Name -match "\((COM\d+)\)" } |
+        Where-Object { $_.PNPDeviceID -match "VID_10C4&PID_EA60|VID_1A86&PID_55D4|VID_1A86&PID_7523|VID_303A&|VID_2886&|VID_239A&" -and $_.Name -match "\((COM\d+)\)" } |
         ForEach-Object { if ($_.Name -match "\((COM\d+)\)") { $Matches[1] } } | Sort-Object -Unique)
     if ($Ports.Count -eq 0) {
-        Write-Host "No CP210x/CH9102 boards found. Serial ports present:" -ForegroundColor Yellow
+        Write-Host "No boards found. Serial ports present:" -ForegroundColor Yellow
         [System.IO.Ports.SerialPort]::GetPortNames() | ForEach-Object { Write-Host "  $_" }
         Write-Host "Run again with -Ports COMx,COMy to pick them yourself."
         exit 1
@@ -73,11 +76,16 @@ function Send-All([string]$cmd) {
 
 # Learn each board's call sign from `status` right away, then at the interval.
 $nextAsk = Get-Date
+$nextTiming = (Get-Date).AddSeconds(30)
 try {
     while ($true) {
         if ($EveryMin -gt 0 -and (Get-Date) -ge $nextAsk) {
             foreach ($c in $Ask) { Send-All $c; Start-Sleep -Milliseconds 700 }
             $nextAsk = (Get-Date).AddMinutes($EveryMin)
+        }
+        if ($TimingMin -gt 0 -and (Get-Date) -ge $nextTiming) {
+            Send-All "timing csv"
+            $nextTiming = (Get-Date).AddMinutes($TimingMin)
         }
         foreach ($b in $boards) {
             try { $chunk = $b.Sp.ReadExisting() } catch { $chunk = "" }

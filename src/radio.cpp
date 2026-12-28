@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "timebase.h"
 #include "timesrc.h"
+#include "timing.h"
 #include <RadioLib.h>
 #include <SPI.h>
 #include "plat.h"
@@ -100,6 +101,7 @@ enum class State { Idle, Rx, Tx };
 static State s_state = State::Idle;
 static int64_t s_txStampLocal = 0;
 static uint8_t s_txLen = 0;
+static int64_t s_txSlot = -1;  // slot of the transmission on the air (-1 = not slotted)
 
 // Power settings are at the antenna socket; the radio chip is set lower by an
 // external amplifier's gain (RAK 1 W kit, config.h).
@@ -289,6 +291,7 @@ static void startTx(TxItem& it) {
   }
   s_txStampLocal = now;
   s_txLen = it.len;
+  s_txSlot = -1;  // runSlotted sets the slot after this returns
   int st = s_radio.startTransmit(it.buf, it.len);
   if (st == RADIOLIB_ERR_NONE) {
     s_state = State::Tx;
@@ -329,6 +332,9 @@ static void handleIrq() {
     // Self-calibrate: how much longer than the computed airtime did it take
     // from stamping to TX done? Covers SPI, mode switching and PA ramp.
     int32_t measured = (int32_t)(t - s_txStampLocal - airtimeUs(s_txLen));
+    timing::add(timing::TxLatency, measured);
+    if (s_txSlot >= 0) timing::margin(timing::TxTail, (int32_t)((s_txSlot + 1) * SLOT_US - timebase::toNetwork(t)));
+    s_txSlot = -1;
     if (measured > -2000 && measured < 20000) {
       if (!s_haveLatency) {
         s_txLatencyUs = measured;
@@ -355,6 +361,16 @@ static void handleIrq() {
       s_counters.rxOk++;
       if (len >= 2 && it.buf[1] != netTag()) s_svForeign = true;
       else s_svExclude = true;
+      // Slot timing (timing.h): where in our slot a packet from our net was on the air.
+      // Its start is estimated from the RX-done time and the computed airtime.
+      if (s_hopping && !s_scouting && s_curSlot >= 0 && len >= PKT_HEADER_LEN && it.buf[1] == netTag()) {
+        int64_t endNet = timebase::toNetwork(t);
+        int64_t ss = s_curSlot * SLOT_US;
+        int64_t startNet = endNet - (int64_t)airtimeUs(len);
+        timing::add(timing::RxArrival, (int32_t)(startNet - ss - GUARD_US / 2));
+        timing::margin(timing::RxLead, (int32_t)(startNet - ss));
+        timing::margin(timing::RxTail, (int32_t)(ss + SLOT_US - endNet));
+      }
       xQueueSend(s_rxQueue, &it, 0);
     } else {
       s_counters.rxCrc++;
@@ -511,12 +527,26 @@ static void runSlotted() {
       return;
     }
     surveyCommit();  // the slot that just ended
+    // Slot timing (timing.h): how late this slot was started, and slots never started
+    // (the task came back more than one slot later). A clock step isn't a missed slot.
+    {
+      static uint32_t lastSteps = 0;
+      uint32_t steps = timebase::stepCount();
+      if (s_hopping) {
+        timing::add(timing::SlotWake, (int32_t)(now - slotStart));
+        if (slot > s_curSlot + 1 && slot - s_curSlot < 1000 && steps == lastSteps)
+          timing::count(timing::SkippedSlots, (uint32_t)(slot - s_curSlot - 1));
+      }
+      lastSteps = steps;
+    }
     s_hopping = true;
     s_curSlot = slot;
     if (PIN_SLOT_DEBUG >= 0) digitalWrite(PIN_SLOT_DEBUG, HIGH);
     int64_t pulseStart = esp_timer_get_time();
     if (s_state == State::Tx) {  // previous TX ran past the slot end
       s_counters.txOverrun++;
+      if (s_txSlot >= 0) timing::margin(timing::TxTail, (int32_t)((s_txSlot + 1) * SLOT_US - now));  // at least this far over
+      s_txSlot = -1;
       LED_SET(LED_OFF);
       s_radio.standby();  // stop it cleanly before retuning
       s_state = State::Idle;
@@ -536,6 +566,7 @@ static void runSlotted() {
     if (fixed) hopCh = net::slotChannel(slot, syncSlot);
     bool tuned = tune(hopCh);
     startRx();
+    timing::add(timing::Retune, (int32_t)(esp_timer_get_time() - pulseStart));
     s_svCh = hopCh;
     while (esp_timer_get_time() - pulseStart < 100) {}  // at least 100 us wide, easy to catch
     if (PIN_SLOT_DEBUG >= 0) digitalWrite(PIN_SLOT_DEBUG, LOW);
@@ -665,7 +696,9 @@ static void runSlotted() {
     int64_t latest = slotStart + SLOT_US - GUARD_US / 2 - airtimeUs(pending.len) - s_txLatencyUs;
     if (now <= latest) {
       if (pendingBeacon && net::beaconAnnouncesId(pending.buf, pending.len)) s_mgrIdAnnounced = true;
+      timing::add(timing::TxStart, (int32_t)(now - txAtNet));
       startTx(pending);
+      if (s_state == State::Tx) s_txSlot = slot;
       if (pendingOwn) s_lastOwnTxSlot = slot;
     } else {
       s_counters.txLate++;
