@@ -7,6 +7,15 @@ Bluetooth from Chrome on an Android phone (or Chrome/Edge on a PC). It is laid o
 screen: big buttons instead of typing commands, a parsed node list, a text box, and a
 log you can save.
 
+![The phone page on an Android phone, plugged by USB into a DIY Heltec board, with a T-Beam Supreme beside it](phone-and-radios.jpg)
+
+The phone page on Texts, plugged by USB into the board on the left. Left: a DIY radio, a
+Heltec V3.2 on a prototyping board with a separate GPS module and its antenna on a
+copper-clad square. Right: a ready-made radio with GPS built in, the LilyGO T-Beam
+Supreme (indoors here, so no fix yet; it takes its time from the net). The page shows the
+board on the net, its time locked, 12 of 12 boards online, and a "Hello world" text heard
+by 11 of them.
+
 ## What you need
 
 - An Android phone with USB host (OTG): nearly all current phones. A USB-C to USB-C
