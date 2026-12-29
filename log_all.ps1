@@ -30,11 +30,15 @@ $Given = @($Ports | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 
 # Boards present now: the ports given with -Ports, else every port whose USB id is a
 # board's (CP210x, CH9102, CH340, or native USB on the XIAO, T-Beam Supreme and RAK4631).
+$VidOf = @{}   # COM port -> USB vendor id, from the last scan
 function Find-Ports {
+    $found = @(Get-CimInstance Win32_PnPEntity |
+        Where-Object { $_.PNPDeviceID -match "VID_10C4&PID_EA60|VID_1A86&PID_55D4|VID_1A86&PID_7523|VID_303A&|VID_2886&|VID_239A&" -and $_.Name -match "\((COM\d+)\)" })
+    foreach ($d in $found) {
+        if ($d.Name -match "\((COM\d+)\)") { $port = $Matches[1]; if ($d.PNPDeviceID -match "VID_([0-9A-F]{4})") { $script:VidOf[$port] = $Matches[1] } }
+    }
     if ($Given.Count -gt 0) { return @($Given) }
-    return @(Get-CimInstance Win32_PnPEntity |
-        Where-Object { $_.PNPDeviceID -match "VID_10C4&PID_EA60|VID_1A86&PID_55D4|VID_1A86&PID_7523|VID_303A&|VID_2886&|VID_239A&" -and $_.Name -match "\((COM\d+)\)" } |
-        ForEach-Object { if ($_.Name -match "\((COM\d+)\)") { $Matches[1] } } | Sort-Object -Unique)
+    return @($found | ForEach-Object { if ($_.Name -match "\((COM\d+)\)") { $Matches[1] } } | Sort-Object -Unique)
 }
 
 if ((Find-Ports).Count -eq 0) {
@@ -68,7 +72,10 @@ function Open-Board($b) {
     $sp = New-Object System.IO.Ports.SerialPort $b.Port, 115200, "None", 8, "One"
     $sp.NewLine = "`r`n"
     $sp.ReadTimeout = 50
-    $sp.DtrEnable = $false   # don't reset the board when the port opens
+    # DTR and RTS off: opening the port must not reset an ESP32 board. The RAK4631
+    # (nRF52840, USB id 239A) is the exception: it only sends terminal output while
+    # DTR is on, and DTR doesn't reset it.
+    $sp.DtrEnable = ($VidOf[$b.Port] -eq "239A")
     $sp.RtsEnable = $false
     try { $sp.Open() } catch {
         if ($b.Note -ne "busy") {
