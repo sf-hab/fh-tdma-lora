@@ -32,6 +32,7 @@ HISTS = ["syncpps", "syncbcn", "wake", "retune", "txstart", "txlat", "rxarr"]
 MARGINS = ["txtail", "rxlead", "rxtail"]
 FIXED = ["fw", "env", "cpu", "name", "uptime", "src", "quality", "txlatnow", "slots", "txok", "txlate", "overrun",
          "retunefail", "skipped", "outliers", "steps"]
+JUMP_US = 1000000  # a reading over 1 s is a jump of network time, not slot timing
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\s")
 
 
@@ -101,6 +102,7 @@ class Acc:
         self.c = dict(slots=0, txok=0, txlate=0, overrun=0, retunefail=0, skipped=0, outliers=0, steps=0)
         self.hours = 0.0
         self.reboots = []
+        self.jumps = 0  # interval worst values left out: network time jumped (older firmware)
         self.envs, self.names, self.fws, self.srcs = set(), set(), set(), {}
 
     def add_delta(self, cur, prev, interval_h):
@@ -123,7 +125,11 @@ class Acc:
             if dn > 0:
                 # Interval max covers exactly this interval; since boot, min/max too.
                 mx = h["iv"] if p else max(h["iv"], abs(h["min"]), abs(h["max"]))
-                a["maxabs"] = mx if a["maxabs"] is None else max(a["maxabs"], mx)
+                if mx > JUMP_US:  # older firmware: a reading across a jump of network time
+                    self.jumps += 1
+                    mx = None
+                if mx is not None:
+                    a["maxabs"] = mx if a["maxabs"] is None else max(a["maxabs"], mx)
                 if not p:
                     a["min"] = h["min"] if a["min"] is None else min(a["min"], h["min"])
                     a["max"] = h["max"] if a["max"] is None else max(a["max"], h["max"])
@@ -136,12 +142,16 @@ class Acc:
             a["halfg"] += m["halfg"] - (p["halfg"] if p else 0)
             if dn > 0:
                 v = m["iv"] if p else (m["min"] if m["iv"] is None else min(m["min"], m["iv"]))
+                if v is not None and v < -JUMP_US:  # across a jump of network time
+                    self.jumps += 1
+                    v = None
                 if v is not None:
                     a["min"] = v if a["min"] is None else min(a["min"], v)
 
     def merge(self, o):
         self.hours += o.hours
         self.reboots += o.reboots
+        self.jumps += o.jumps
         self.envs |= o.envs
         self.names |= o.names
         self.fws |= o.fws
@@ -295,6 +305,10 @@ def detail(label, a):
                      c["slots"], c["skipped"] + c["retunefail"], c["skipped"], c["retunefail"], c["txok"], c["txlate"],
                      c["overrun"], c["outliers"], c["steps"], len(a.reboots),
                      (" at " + ", ".join(t.strftime("%m-%d %H:%M") for t in a.reboots)) if a.reboots else ""))
+    if a.jumps:
+        lines.append("")
+        lines.append("%d interval worst values over 1 s left out: readings across a jump of network time "
+                     "(time source changed), not slot timing. Their samples stay in the counts." % a.jumps)
     lines.append("")
     return "\n".join(lines)
 

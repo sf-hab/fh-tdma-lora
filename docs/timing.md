@@ -42,8 +42,9 @@ receiver's clock (relative error, sender ahead = positive).
 
 &nbsp;&nbsp;&nbsp;&nbsp;relative error < G/2 + sender's TX latency - (receiver's slot start delay + retune time)
 
-With a TX latency of about 2 ms and a retune of a few hundred microseconds that is about
-**4 ms**. The 6-symbol preamble (6 ms at SF7) gives a little more, but the budget does
+With a TX latency of about 2 ms and a retune well under 1 ms that is about **4 ms**. (On
+SX1262 boards the retune took 6-10 ms until the radio was kept on its crystal oscillator in
+standby; see the measured results below.) The 6-symbol preamble (6 ms at SF7) gives a little more, but the budget does
 not count on it.
 
 **Late side** (packet must end before the receiver retunes away):
@@ -137,15 +138,48 @@ graph over time.
 
 ## Measured results
 
-Not measured yet. Results from real 24-hour and 72-hour runs go here, one row per
-processor and radio combination.
+### 24 hours, ESP32-S3 + SX1262 (measured)
+
+Run 2026-12-28 06:15 to 2026-12-29 06:12 PST, firmware 0.38.4, four boards logged from two
+PCs: W6MRR-8 and W6MRR-19 (heltec_v3), W6MRR-88 (tbeam_supreme), W6MRR-44 (xiao_s3_wio),
+on one net with the rest of the bench. Figures in microseconds.
+
+| Figure | heltec_v3 (2 boards) | tbeam_supreme | xiao_s3_wio |
+|---|---|---|---|
+| Sync error at PPS: p99 / max | under 10 / 548 | under 20 / 538 | under 10 / 538 |
+| Sync error at time beacon: p99 / max | under 500 / 628 | under 200 / 550 | under 500 / 491 |
+| Retune + RX start at each slot: mean / max | 6 400-6 500 / 10 386 | 6 500 / 10 315 | 6 300 / 9 923 |
+| TX start delay: mean / max | 1 100 (W6MRR-8), 4 400 (W6MRR-19) / 43 283 | 4 500 / 53 353 | 4 300 / 64 470 |
+| TX latency: mean / max | 1 900 / 2 330 | 1 940 / 2 266 | 1 760 / 2 026 |
+| Late TX (didn't fit, sent a slot later) | 20 of 11 400 (0.18%) | 8 of 6 400 (0.13%) | 5 of 5 500 (0.09%) |
+| Missed slots | 0 of 1 369 464 | 0 of 691 275 | 0 of 684 215 |
+| RX guard violations (packets heard partly outside their slot) | 9 of 295 323 | 2 of 148 596 | 2 of 147 783 |
+| Smallest room left at the slot end (packets heard) | 133 | 60 | 133 |
+| Own TX still on the air at the next slot | 0 | 1 | 0 |
+
+What it shows:
+
+- **Clocks are well inside the budget.** On its own GPS a board's clock is within 10 us of
+  the PPS 99% of the time. Following time beacons it is within 0.2-0.5 ms (99%), at most
+  0.63 ms. The largest PPS figures (about 0.5 ms) come when a board switches between its own
+  GPS and the net's beacons: beacon time sits about 0.5 ms from GPS time.
+- **The slot start was the problem.** Every slot's retune took 6-10 ms instead of well
+  under 1 ms, longer than the 2.5 ms the guard gives. So transmissions started about 4.4 ms
+  late, receivers were sometimes still retuning when a packet's preamble began, and the
+  longest packets ended as little as 60 us before the slot end. Likely cause, from the radio
+  library's code (the 5 ms matches the measured minimum of 6.0 ms): it put
+  the SX1262 in standby on its RC oscillator before each receive, which switches the TCXO off
+  and then waits 5 ms for it to start again. The firmware now keeps the crystal oscillator
+  running in standby (except in power save). Not yet measured after the fix.
+- No slot was missed. About 2 packets in 100 000 were partly outside their slot; a few of those counts are readings across a change of time source.
+- The GPS boards changed time source (own GPS, net beacons, free-running) every 10-30
+  minutes during the run. Not explained yet.
+
+### Every combination
 
 | Processor + radio | Board types (envs) | 24 h | 72 h |
 |---|---|---|---|
-| ESP32-S3 + SX1262 | heltec_v3, tbeam_supreme, xiao_s3_wio, xiao_s3_wio_voice | not run | not run |
+| ESP32-S3 + SX1262 | heltec_v3, tbeam_supreme, xiao_s3_wio, xiao_s3_wio_voice | measured (above), before the retune fix | running |
 | ESP32 + SX1276 / SX1278 | lora32_v21, heltec_v2, tbeam, tbeam_433 | not run | not run |
 | ESP32 + SX1262 / SX1268 | tbeam_sx1262, tbeam_sx1262_433, e22_400m_esp32 | not run | not run |
-| nRF52840 + SX1262 | rak4631, rak3401_1w | not run | not run |
-
-For each one the table will give: maximum sync error, late transmissions, missed slots
-and guard violations, and the p99 of each distribution, with the report file linked.
+| nRF52840 + SX1262 | rak4631, rak3401_1w | not logged (the Windows logger got no output from the RAK) | not run |

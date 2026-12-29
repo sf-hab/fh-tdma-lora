@@ -4,6 +4,8 @@
 #define RADIOLIB_ERR_NONE 0
 #define RADIOLIB_NC (-1)
 #define RADIOLIB_ITA2 1
+#define RADIOLIB_SX126X_STANDBY_RC 0x00
+#define RADIOLIB_SX126X_STANDBY_XOSC 0x01
 typedef unsigned long RadioLibTime_t;
 struct Module { Module(int, int, int, int = -1) {} };
 // The real setFrequency/startTransmit etc. return int16_t status codes; [[nodiscard]]
@@ -16,6 +18,7 @@ struct RadioBase {
   void setRfSwitchPins(uint32_t rxEn, uint32_t txEn);
 };
 struct SX1262 : RadioBase { SX1262(Module*) {}
+  bool standbyXOSC = false; int16_t standby(uint8_t mode, bool wakeup = true); using RadioBase::standby;
   int16_t begin(float freq = 434.0, float bw = 125.0, uint8_t sf = 9, uint8_t cr = 7, uint8_t syncWord = 0x12, int8_t power = 10, uint16_t preambleLength = 8, float tcxoVoltage = 1.6, bool useRegulatorLDO = false);
   int16_t beginFSK(float freq = 434.0, float br = 4.8, float freqDev = 5.0, float rxBw = 156.2, int8_t power = 10, uint16_t preambleLength = 16, float tcxoVoltage = 1.6, bool useRegulatorLDO = false);
   int16_t setFrequency(float f, bool skipCalibration); using RadioBase::setFrequency;
