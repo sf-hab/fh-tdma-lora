@@ -9,7 +9,8 @@
 #                                         # timing runs: tools\timing_report.py, docs\timing.md)
 #   log_all.bat                           # same, from cmd or a shortcut
 #
-# Files: logs\<date>_<time>\COMx.log, one per board, plus all.log with every
+# Files: logs\<date>_<time>\port-COMx.log, one per board (not COMx.log: Windows
+# reserves COM1-COM9 as device names, so Copy-Item and Explorer refuse such files), plus all.log with every
 # board's lines interleaved in time order (each line tagged with its port and
 # call sign). Ctrl+C stops it. Close PuTTY and other serial monitors first:
 # a port that is open elsewhere can't be used (it is tried again every few seconds).
@@ -95,7 +96,7 @@ function Scan-Boards {
     $names = [System.IO.Ports.SerialPort]::GetPortNames()
     foreach ($p in $present) {
         if (-not $boards.Contains($p)) {
-            $boards[$p] = [pscustomobject]@{ Port = $p; Sp = $null; Buf = ""; Call = "?"; File = (Join-Path $dir "$p.log");
+            $boards[$p] = [pscustomobject]@{ Port = $p; Sp = $null; Buf = ""; Call = "?"; File = (Join-Path $dir "port-$p.log");
                                              Seen = $false; Note = ""; AskAt = $null }
         }
     }
