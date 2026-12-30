@@ -116,8 +116,32 @@ separate data lines.
 
 Keep the mic leads under about 10 cm. Never wire PTT to 5 V.
 
-I2S runs as master at 8 kHz with 32-bit slots, both directions on one port. The mic
-sample is shifted right 14 bits to 16-bit PCM with the DC removed. Each output sample
+**SPH0645 mic instead of the INMP441.** Same pins, different labels (Adafruit breakout
+names first):
+
+| SPH0645 | Pin | Heltec V3 | XIAO voice build |
+|---|---|---|---|
+| 3V / GND | power | 3V3 / GND | 3V3 / GND |
+| BCLK | I2S bit clock (shared with amp BCLK) | GPIO4 | GPIO4 (D3) |
+| LRCL | I2S word select (shared with amp LRC) | GPIO5 | GPIO5 (D4) |
+| DOUT | data from mic | GPIO2 | GPIO2 (D1) |
+| SEL | channel select | GND (left channel) | GND (left channel) |
+
+Then type `audio mictype sph0645` once (saved). The SPH0645 goes to sleep with a slow
+bit clock, so with it the I2S bus runs at 32 kHz (2.048 MHz bit clock) instead of 8 kHz,
+and the firmware filters the audio down to 8 kHz for Codec2 and back up to 32 kHz for
+the amp, which shares the clocks. The INMP441 stays at 8 kHz as before.
+
+The SPH0645 is known to change its data line right at the clock edge where the ESP32
+reads it, which can shift every sample by one bit. At start the firmware tries the
+ESP32-S3's three SD input delay settings and keeps one that reads clean 18-bit samples;
+`audio` shows the result on the `mic data` line (`ok (18 bits)`, or `one bit late
+(corrected)`, which is also fine). If it says `one bit early (sign bit lost)` the audio
+will be harsh: try `audio sdelay 0`, `1` and `2` by hand, and `audio sdelay auto` to go
+back. Its DC offset is removed in software; `audio` shows it as `DC offset`.
+
+I2S runs as master at 8 kHz (32 kHz with the SPH0645) with 32-bit slots, both directions
+on one port. The mic sample is shifted right 14 bits to 16-bit PCM with the DC removed. Each output sample
 goes in both slots, so the amp plays it whatever its SD pin selects. Amp gain: GAIN
 unconnected = 9 dB, to GND = 12 dB, 100k to GND = 15 dB, to VIN = 6 dB, 100k to VIN = 3 dB.
 `audio gain <dB>` sets the output level for the tone and loopback, -40 to +30 dB,
@@ -129,7 +153,8 @@ Without an amp board, set `AUDIO_OUT_I2S 0` in `include/config.h`: GPIO6 then pu
 Bench checks:
 
 1. `audio meter on`, then talk: the level should rise from about -70 dBFS to -30 or
-   higher. If it stays near -120 or never moves, try `audio mic right`.
+   higher. If it stays near -120 or never moves, try `audio mic right`. With an SPH0645,
+   check `audio mictype sph0645` first and the `mic data` line in `audio`.
 2. `audio tone on`: a 1 kHz tone on the output. `audio tone off` to stop.
 3. `audio loop ptt`: hold PTT and talk to hear yourself (keep the speaker away from
    the mic). `[PTT down]` / `[PTT up]` print on the terminal and PTT shows on the OLED.
@@ -212,7 +237,7 @@ The radio board plugs onto the XIAO; only the GPS is wired. Pad names in bracket
 | 5 (D4) / 6 (D5) | OLED SDA / SCL | the expansion board's SSD1306, if fitted |
 
 **Voice build (`xiao_s3_wio_voice`).** The same kit with the Heltec V3's voice parts (INMP441
-mic, MAX98357A amp and speaker, PTT button). It uses the last five free pads, so this build
+or SPH0645 mic, MAX98357A amp and speaker, PTT button). It uses the last five free pads, so this build
 has no OLED and no slot timing pulse; the GPS wiring above stays.
 
 | GPIO | Used for | Wire to |
@@ -223,7 +248,9 @@ has no OLED and no slot timing pulse; the GPS wiring above stays.
 | 6 (D5) | audio out | MAX98357A DIN |
 | 3 (D2) | PTT | push button to GND (internal pull-up) |
 
-INMP441: VDD 3V3, GND, L/R to GND (left channel). MAX98357A: VIN 5V (louder) or 3V3, GND,
+INMP441: VDD 3V3, GND, L/R to GND (left channel). An SPH0645 goes on the same pads: BCLK to
+D3, LRCL to D4, DOUT to D1, SEL to GND, 3V to 3V3, then `audio mictype sph0645` (see the
+SPH0645 notes under the Heltec V3 above). MAX98357A: VIN 5V (louder) or 3V3, GND,
 speaker on its + and - outputs. GPIO3 is a strapping pin that only counts at power-up with
 a special eFuse set, so a PTT button there is safe; just don't hold PTT while plugging in.
 
