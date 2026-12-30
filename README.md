@@ -316,7 +316,8 @@ src/packet.*       packet header encode/decode
 src/app.*          text, test mode, beacons, per-node stats
 src/terminal.*     serial terminal
 src/display.*      OLED status screen
-src/audio.*        INMP441 I2S mic, MAX98357A I2S out (or sigma-delta), PTT, audio tests
+src/audio.*        INMP441 or SPH0645 I2S mic, MAX98357A I2S out (or sigma-delta), PTT, audio tests
+src/resample.h     32 kHz <-> 8 kHz filter for the SPH0645 bus
 src/voice.*        Codec2 push-to-talk: encode, floor control, jitter buffer, decode
 src/net.*          net manager: listen, join, slot map, N growth, call signs, failover
 src/pmu.*          T-Beam / T-Beam Supreme power chip (AXP192/AXP2101): powers the radio and GPS
@@ -335,6 +336,7 @@ test/host/         host test for the hop sequence:
                    g++ -std=c++17 -I. -I../../src test_hopseq.cpp ../../src/hopseq.cpp -lcrypto
 test/host/test_msg.cpp  text ACK/retry logic (build line at the top of the file)
 test/host/test_apc.cpp  adaptive power logic
+test/host/test_resample.cpp  SPH0645 rate converter and I2S bit alignment check
 test/host/test_links.cpp  link reports: share heard, parts, matrix
 test/host/test_bridgeframe.cpp  $FHB frame checksum and parsing (same vector as fhtdma-pi tests/test_bridge.py)
 test/host/test_timesrc.cpp  time mode auto: source choice, takeover, GPS handover

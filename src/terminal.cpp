@@ -137,6 +137,8 @@ static const char* const HELP_MSG =
     "  audio tone on|off    1 kHz test tone on the audio output\r\n"
     "  audio meter on|off   print the mic level twice a second\r\n"
     "  audio mic left|right I2S channel for the mic (L/R pin to GND = left)\r\n"
+    "  audio mictype inmp441|sph0645  which I2S mic is wired (saved)\r\n"
+    "  audio sdelay auto|0|1|2  mic data timing; auto finds it (SPH0645, saved)\r\n"
     "  audio gain <dB>      output level for tone and loopback, -40 to 30 (saved)\r\n"
     "  audio micgain <dB>   mic gain before Codec2, -10 to 30 (saved, default 12)\r\n";
 static const char* const HELP_GPS =
@@ -839,11 +841,27 @@ static void cmdAudio(const char* what, const char* val, bool extra) {
       settingsSave();
       Term.printf("Mic gain %ld dB (saved).\r\n", db);
     }
+  } else if (!strcasecmp(what, "mictype") && val && (!strcasecmp(val, "inmp441") || !strcasecmp(val, "sph0645"))) {
+    uint8_t t = !strcasecmp(val, "sph0645") ? audio::MIC_SPH0645 : audio::MIC_INMP441;
+    audio::setMicType(t);
+    g_settings.micType = t;
+    settingsSave();
+    Term.printf("Mic type %s (saved). I2S runs at %s kHz.\r\n", audio::micTypeName(t), t == audio::MIC_SPH0645 ? "32" : "8");
+  } else if (!strcasecmp(what, "sdelay") && val) {
+    long d = -1;
+    if (strcasecmp(val, "auto") && !parseNum(val, 0, 2, d)) {
+      Term.print("sdelay must be auto, 0, 1 or 2\r\n");
+    } else {
+      audio::setSdDelayMode((int)d);
+      g_settings.micSdDelay = (int8_t)d;
+      settingsSave();
+      Term.printf("Mic SD delay %s (saved). Check 'mic data' in 'audio'.\r\n", val);
+    }
   } else if (!strcasecmp(what, "mic") && val && (!strcasecmp(val, "left") || !strcasecmp(val, "right"))) {
     bool ok = audio::setMicRight(!strcasecmp(val, "right"));
     Term.printf(ok ? "Mic reads the %s channel.\r\n" : "Mic restart failed (%s).\r\n", val);
   } else {
-    Term.print("usage: audio | audio loop on|off|ptt|codec | audio micgain <dB> | audio tone on|off | audio meter on|off | audio mic left|right | audio gain <-40..30>\r\n");
+    Term.print("usage: audio | audio loop on|off|ptt|codec | audio micgain <dB> | audio tone on|off | audio meter on|off | audio mic left|right | audio mictype inmp441|sph0645 | audio sdelay auto|0|1|2 | audio gain <-40..30>\r\n");
   }
 }
 
