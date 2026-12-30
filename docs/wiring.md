@@ -65,6 +65,7 @@ own pin maps; where a position couldn't be confirmed, go by the label printed on
 | Seeed XIAO ESP32-S3 + Wio-SX1262 | **3V3** pad (up to 700 mA), the third pad down on the side with D7-D10, USB at the top | **GND**, the second pad on that side | **5V**, the top pad on that side (no voltage when running on battery) |
 | ESP32-DevKitC V4 (for the E22) | **3V3**: J2 pin 1, next to EN | J2 pin 14, J3 pins 1 and 7 | J2 pin 19 |
 | RAK WisBlock | nothing to wire: the base board powers the slot modules | | |
+| Ebyte E77-400MBL-01 | **VCC**: the bottom header's 2nd pin (3.3 V while the 3V3-VCC jumper is fitted) | bottom header 1st pin, top header 4th pin | none on the headers |
 
 Pin 1 of a header is the end pin marked with a square pad or a "1"; on the Heltec boards GND
 is at the same end of both headers. Heltec's [V3.2 pin map](https://resource.heltec.cn/download/WiFi_LoRa_32_V3/Wi-Fi_LoRa32_V3.2_Pinmap.png)
