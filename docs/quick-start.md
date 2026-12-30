@@ -14,7 +14,7 @@ band, which needs no license in the US.
   SX1262, printed on the radio module), because the setup utility lists the two separately.
   The Supreme has run on a net; the 915 MHz classic T-Beam hasn't yet, though its 433 MHz
   twin with the same pins has. A Heltec WiFi LoRa 32 V3 / V3.2 costs less and works too, but
-  has no GPS (see the next point). The setup utility doesn't flash RAK boards: for those, see
+  has no GPS (see "GPS is optional" below). The setup utility doesn't flash RAK boards: for those, see
   [Other boards](boards.md).
 - **A 915 MHz antenna on every board, screwed on before the board gets power.** A LoRa
   radio that transmits without an antenna can damage itself.
