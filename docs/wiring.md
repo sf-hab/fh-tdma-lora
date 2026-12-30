@@ -38,7 +38,7 @@ position work without it. PPS is needed for `set time gps`.
 
 | GPS pin | Wire to |
 |---|---|
-| VCC | 3V3 of the board (GY-GPS6MV2 style breakouts also take 5 V on VCC; their TX is still 3.3 V) |
+| VCC | 3V3 of the board, or Ve on a Heltec (see [Power and ground pins](#power-and-ground-pins); GY-GPS6MV2 style breakouts also take 5 V on VCC; their TX is still 3.3 V) |
 | GND | GND |
 | TX | the board's "GPS TX → ESP32" pin |
 | RX | the board's "ESP32 → GPS RX" pin, or leave open |
@@ -47,6 +47,27 @@ position work without it. PPS is needed for `set time gps`.
 `gps` on the terminal shows whether NMEA is arriving, the fix, satellites and PPS
 pulses. No NMEA at all usually means TX and RX are swapped. The PPS only pulses once
 the GPS has a fix (the LED blinks once a second then).
+
+## Power and ground pins
+
+Power a GPS, microphone or OLED from the board's **3.3 V** pin and connect its GND to the
+board's GND. 5 V pins carry the USB supply: use them only for parts that take 5 V (such as
+the MAX98357A amplifier), and never connect them to a GPIO. Positions are from the makers'
+own pin maps; where a position couldn't be confirmed, go by the label printed on the board.
+
+| Board | 3.3 V out | GND | 5 V (from USB) |
+|---|---|---|---|
+| Heltec V3 / V3.2 | **3V3**: header J3 pins 2 and 3 (500 mA). **Ve**: header J2 pins 3 and 4, a switched 3.3 V (350 mA) that the firmware turns on at boot because it also powers the OLED | J2 pin 1, J3 pin 1 | J2 pin 2 (only when on USB) |
+| Heltec V2 | **3V3**: pins 2 and 3 of the header that starts GND, 3V3, 3V3. **Vext**: pins 3 and 4 of the other header, switched 3.3 V, turned on at boot | pin 1 of both headers | pin 2 of the header with Vext |
+| LilyGO T3 LoRa32 V2.1_1.6 | the pin labelled **3V3** | pins labelled **GND** | the pin labelled **5V** |
+| LilyGO T-Beam, T-Beam Supreme | nothing to wire. For an extra part, use the header pins labelled **3V3** and **GND** | | |
+| Seeed XIAO ESP32-S3 + Wio-SX1262 | **3V3** pad (up to 700 mA), the third pad down on the side with D7-D10, USB at the top | **GND**, the second pad on that side | **5V**, the top pad on that side (no voltage when running on battery) |
+| ESP32-DevKitC V4 (for the E22) | **3V3**: J2 pin 1, next to EN | J2 pin 14, J3 pins 1 and 7 | J2 pin 19 |
+| RAK WisBlock | nothing to wire: the base board powers the slot modules | | |
+
+Pin 1 of a header is the end pin marked with a square pad or a "1"; on the Heltec boards GND
+is at the same end of both headers. Heltec's [V3.2 pin map](https://resource.heltec.cn/download/WiFi_LoRa_32_V3/Wi-Fi_LoRa32_V3.2_Pinmap.png)
+shows every position. A battery connects to the battery socket (JST), not to a header pin.
 
 ## Heltec WiFi LoRa 32 V3 / V3.2
 
