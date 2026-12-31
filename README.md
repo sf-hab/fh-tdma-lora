@@ -21,7 +21,7 @@ utility, then open the phone terminal.
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
 or the 33 cm and 70 cm amateur bands under Part 97. Time comes from GPS (PPS) where a
 node has it, and otherwise from a node the net chooses as its time source. Current
-version: **0.38.9**.
+version: **0.38.10**.
 
 | Board | Radio | PlatformIO env |
 |-------|-------|----------------|
@@ -275,10 +275,13 @@ On Linux: `./send_all.sh <command>` (`-p /dev/ttyUSB0,/dev/ttyUSB2` for the port
 a file), see [Linux](docs/linux.md).
 
 **Log every board (Windows):** `.\log_all.bat` records every board's terminal, with
-timestamps, to `logs\<date_time>\` (one `COMx.log` per board plus `all.log` with all boards
+timestamps, to `logs\<date_time>\` (one `port-COMx.log` per board plus `all.log` with all boards
 in time order) and asks each board for `who` and `status` every 5 minutes
 (`-EveryMin 2` to change it, `0` never). Lines starting with `*` or `!` also show on screen.
-Close PuTTY first. Ctrl+C stops it; send the folder when reporting a bench problem.
+A board that reboots, loses power or is plugged in later is picked up again (on the same
+`port-COMx.log`). `-TimingMin 10` adds `timing csv` every 10 minutes for a timing run
+([Slot timing](docs/timing.md)). Close PuTTY first. Ctrl+C stops it; send the folder when
+reporting a bench problem.
 On Linux: `./log_all.sh` (one file per USB socket; keeps logging through power cuts), see
 [Linux](docs/linux.md).
 

@@ -42,8 +42,9 @@ receiver's clock (relative error, sender ahead = positive).
 
 &nbsp;&nbsp;&nbsp;&nbsp;relative error < G/2 + sender's TX latency - (receiver's slot start delay + retune time)
 
-With a TX latency of about 2 ms and a retune of a few hundred microseconds that is about
-**4 ms**. The 6-symbol preamble (6 ms at SF7) gives a little more, but the budget does
+With a TX latency of about 2 ms and a retune well under 1 ms that is about **4 ms**. (On
+SX1262 boards the retune took 6-10 ms until the radio was kept on its crystal oscillator in
+standby; see the measured results below.) The 6-symbol preamble (6 ms at SF7) gives a little more, but the budget does
 not count on it.
 
 **Late side** (packet must end before the receiver retunes away):
@@ -137,15 +138,91 @@ graph over time.
 
 ## Measured results
 
-Not measured yet. Results from real 24-hour and 72-hour runs go here, one row per
-processor and radio combination.
+### 24 hours, ESP32-S3 + SX1262 (measured)
+
+Run 2026-12-28 06:09 to 2026-12-29 06:05 PST, firmware 0.38.4, eleven boards on one net,
+logged from the Pi and two PCs: seven heltec_v3 (W6MRR-2, -8, -14, -17, -19, -69, -99; -2
+has no GPS fix), one tbeam_supreme (W6MRR-88) and three xiao_s3_wio (W6MRR-3, -33, -44).
+W6MRR-3 was the net manager. Figures in microseconds.
+
+| Figure | heltec_v3 (7 boards) | tbeam_supreme (1) | xiao_s3_wio (3) |
+|---|---|---|---|
+| Sync error at PPS: p99 / max | under 10 / 548 | under 20 / 538 | under 10 / 538 |
+| Sync error at time beacon: p99 / max | under 200 / 628 | under 200 / 550 | under 500 / 491 |
+| Retune + RX start at each slot: mean / max | 6 400 / 13 923 | 6 500 / 10 315 | 6 300-6 400 / 10 247 |
+| TX start delay: mean | 4 400 (W6MRR-8: 1 100) | 4 500 | 4 200-4 300 |
+| TX latency: mean / max | 1 890 / 2 330 | 1 940 / 2 266 | 1 970 / 2 305 |
+| Late TX (didn't fit, sent a slot later) | 36 (0.09%) | 8 (0.13%) | 495 (0.44%), 491 of them on the manager |
+| Missed slots | 0 of 4 871 817 | 0 of 686 413 | 0 of 2 108 702 |
+| RX guard violations (packets heard partly outside their slot) | 25 of 1 055 735 | 2 of 147 533 | 8 of 361 636 |
+| Smallest room left at the slot end (packets heard) | 64 | 60 | 126 |
+| Own TX still on the air at the next slot | 3 | 1 | 4 (manager) |
+
+What it shows:
+
+- **Clocks are well inside the budget.** On its own GPS a board's clock is within 10 us of
+  the PPS 99% of the time; boards that stayed on their own GPS all day never passed 14 us.
+  Following time beacons a board is within 0.2-0.5 ms (99%), at most 0.63 ms (W6MRR-2,
+  beacons only: 0.37 ms). The PPS figures of about 0.5 ms come when a board switches between
+  its own GPS and the net's beacons: beacon time sits about 0.5 ms from GPS time.
+- **The slot start was the problem.** Every slot's retune took 6-10 ms instead of well
+  under 1 ms, longer than the 2.5 ms the guard gives. So transmissions started about 4.4 ms
+  late, receivers were sometimes still retuning when a packet's preamble began, and the
+  longest packets ended as little as 60 us before the slot end. Likely cause, from the radio
+  library's code (the 5 ms matches the measured minimum of 6.0 ms): it put
+  the SX1262 in standby on its RC oscillator before each receive, which switches the TCXO off
+  and then waits 5 ms for it to start again. The firmware now keeps the crystal oscillator
+  running in standby (except in power save). Not yet measured after the fix.
+- No slot was missed. About 2 packets in 100 000 were partly outside their slot; a few of those counts are readings across a change of time source.
+- The manager (W6MRR-3) sends far more than the others (beacons every frame) and had the
+  most packets that didn't fit (0.6% of its transmissions) and 4 still on the air at the next
+  slot: the late slot start hits it most.
+- Four boards on the PCs (W6MRR-8, -19, -44, -88) changed time source (own GPS, net beacons,
+  free-running) every 10-30 minutes; the boards on the Pi stayed on their own GPS. Not
+  explained yet.
+- Two boards crashed and restarted: W6MRR-8 and W6MRR-19 (see the 72-hour results).
+
+### 72 hours, ESP32-S3 + SX1262 (measured)
+
+Run 2026-12-28 06:09 to 2026-12-31 06:06 PST, the same eleven boards and firmware as the
+24-hour run (its first 24 hours are the 24-hour run). Boards logged on the PCs started 6-22
+minutes after the Pi, so they have 71.4-71.8 hours. W6MRR-8 was unplugged for 21 minutes
+on 12-30 and isn't logged then. Figures in microseconds.
+
+| Figure | heltec_v3 (7 boards) | tbeam_supreme (1) | xiao_s3_wio (3) |
+|---|---|---|---|
+| Sync error at PPS: p99 / max | under 10 / 961 | under 20 / 911 | under 10 / 617 |
+| Sync error at time beacon: p99 / max | under 200 / 967 | under 200 / 740 | under 200 / 701 |
+| Retune + RX start at each slot: mean / max | 6 380-6 480 / 15 594 | 6 500 / 12 764 | 6 320-6 380 / 13 650 |
+| TX start delay: mean (boards that kept one time source) | 4 400-4 480 | - | 4 160-4 220 |
+| TX latency: mean / max | 1 890 / 2 336 | 1 930 / 2 352 | 1 960 / 2 305 |
+| Late TX (didn't fit, sent a slot later) | 92 (0.08%) | 13 (0.08%) | 1 495 (0.44%), 1 476 of them on the manager |
+| Missed slots | 0 of 14 737 252 | 0 of 2 094 710 | 0 of 6 365 336 |
+| RX guard violations (packets heard partly outside their slot) | 33 of 3 189 616 | 3 of 453 032 | 10 of 1 090 062 |
+| Smallest room left at the slot end (packets heard) | 44 | 52 | 42 |
+| Own TX still on the air at the next slot | 9 | 2 | 14 (11 on the manager) |
+| Crashes | 2 (W6MRR-8, W6MRR-19) | 0 | 0 |
+
+What it shows:
+
+- **The same picture as 24 hours**, with no drift over three days: no missed slot, clocks
+  within 1 ms at worst (0.97 ms, W6MRR-19, at a change of time source), the slow retune at
+  every slot, about 1 packet in 100 000 partly outside their slot.
+- **Three crashes, all from one cause.** W6MRR-8 (12-28 18:42), W6MRR-19 (12-29 05:00) and
+  W6MRR-11 (tbeam_433, older firmware without `timing`, 12-28 06:14) restarted when the
+  radio task watchdog fired, 15 seconds after the board moved the net to its own GPS time
+  (`Time step (handover to GPS time)` in the log). That move resets the clock from the main
+  loop. If it lands while the radio task is working out its next wake-up, the wake-up time is
+  read on the new clock as years away, and nothing wakes the task again before the 15 s
+  watchdog. 3 of the 23 handovers in the logs crashed. The boards on the Pi stayed on their own
+  GPS, never handed over and never crashed. The radio task now wakes at least every two
+  slots, so a clock reset can't leave it asleep. Not yet measured after the fix.
+
+### Every combination
 
 | Processor + radio | Board types (envs) | 24 h | 72 h |
 |---|---|---|---|
-| ESP32-S3 + SX1262 | heltec_v3, tbeam_supreme, xiao_s3_wio, xiao_s3_wio_voice | not run | not run |
-| ESP32 + SX1276 / SX1278 | lora32_v21, heltec_v2, tbeam, tbeam_433 | not run | not run |
+| ESP32-S3 + SX1262 | heltec_v3, tbeam_supreme, xiao_s3_wio, xiao_s3_wio_voice | measured (above), before the retune fix | measured (above), before the retune fix |
+| ESP32 + SX1276 / SX1278 | lora32_v21, heltec_v2, tbeam, tbeam_433 | not logged (W6MRR-11, tbeam_433, ran older firmware without `timing`) | not run |
 | ESP32 + SX1262 / SX1268 | tbeam_sx1262, tbeam_sx1262_433, e22_400m_esp32 | not run | not run |
-| nRF52840 + SX1262 | rak4631, rak3401_1w | not run | not run |
-
-For each one the table will give: maximum sync error, late transmissions, missed slots
-and guard violations, and the p99 of each distribution, with the report file linked.
+| nRF52840 + SX1262 | rak4631, rak3401_1w | not logged (the Windows logger got no output from the RAK) | not run |

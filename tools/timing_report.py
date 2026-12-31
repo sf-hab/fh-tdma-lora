@@ -32,6 +32,8 @@ HISTS = ["syncpps", "syncbcn", "wake", "retune", "txstart", "txlat", "rxarr"]
 MARGINS = ["txtail", "rxlead", "rxtail"]
 FIXED = ["fw", "env", "cpu", "name", "uptime", "src", "quality", "txlatnow", "slots", "txok", "txlate", "overrun",
          "retunefail", "skipped", "outliers", "steps"]
+JUMPY = ("wake", "txstart", "rxarr")  # figures in network time: a time jump lands in their sum
+JUMP_US = 1000000  # a reading over 1 s is a jump of network time, not slot timing
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\s")
 
 
@@ -101,6 +103,7 @@ class Acc:
         self.c = dict(slots=0, txok=0, txlate=0, overrun=0, retunefail=0, skipped=0, outliers=0, steps=0)
         self.hours = 0.0
         self.reboots = []
+        self.jumps = 0  # interval worst values left out: network time jumped (older firmware)
         self.envs, self.names, self.fws, self.srcs = set(), set(), set(), {}
 
     def add_delta(self, cur, prev, interval_h):
@@ -123,7 +126,11 @@ class Acc:
             if dn > 0:
                 # Interval max covers exactly this interval; since boot, min/max too.
                 mx = h["iv"] if p else max(h["iv"], abs(h["min"]), abs(h["max"]))
-                a["maxabs"] = mx if a["maxabs"] is None else max(a["maxabs"], mx)
+                if mx > JUMP_US:  # older firmware: a reading across a jump of network time
+                    self.jumps += 1
+                    mx = None
+                if mx is not None:
+                    a["maxabs"] = mx if a["maxabs"] is None else max(a["maxabs"], mx)
                 if not p:
                     a["min"] = h["min"] if a["min"] is None else min(a["min"], h["min"])
                     a["max"] = h["max"] if a["max"] is None else max(a["max"], h["max"])
@@ -136,12 +143,16 @@ class Acc:
             a["halfg"] += m["halfg"] - (p["halfg"] if p else 0)
             if dn > 0:
                 v = m["iv"] if p else (m["min"] if m["iv"] is None else min(m["min"], m["iv"]))
+                if v is not None and v < -JUMP_US:  # across a jump of network time
+                    self.jumps += 1
+                    v = None
                 if v is not None:
                     a["min"] = v if a["min"] is None else min(a["min"], v)
 
     def merge(self, o):
         self.hours += o.hours
         self.reboots += o.reboots
+        self.jumps += o.jumps
         self.envs |= o.envs
         self.names |= o.names
         self.fws |= o.fws
@@ -241,7 +252,9 @@ def row(label, a):
     h = hs("txlat")
     cells.append("-" if not h["n"] else "%d / %s" % (h["sum"] // h["n"], h["maxabs"]))
     h = hs("rxarr")
-    cells.append("-" if not h["n"] else "%d / %s" % (h["sum"] // h["n"], h["maxabs"]))
+    # A reading across a jump of network time (older firmware) is in the sum: no mean then.
+    mean = "?" if a.jumps else "%d" % (h["sum"] // h["n"]) if h["n"] else "-"
+    cells.append("-" if not h["n"] else "%s / %s" % (mean, h["maxabs"]))
     cells.append("%d (%.3f%%)" % (a.c["txlate"], late_pct))
     cells.append("%d of %d" % (a.c["skipped"] + a.c["retunefail"], a.c["slots"]))
     cells.append("%d of %d" % (viol, rx["n"]))
@@ -278,8 +291,8 @@ def detail(label, a):
             continue
         g1, n = share_at_or_above(h["bins"], 1000)
         g25, _ = share_at_or_above(h["bins"], 2500)
-        lines.append("| %s | %d | %d | %s | %s | %s | %s | %d | %d |" % (
-            names[k], h["n"], h["sum"] // h["n"], fmt_pct(h["bins"], 0.5, h["maxabs"]), fmt_pct(h["bins"], 0.99, h["maxabs"]),
+        lines.append("| %s | %d | %s | %s | %s | %s | %s | %d | %d |" % (
+            names[k], h["n"], ("?" if a.jumps and k in JUMPY else "%d" % (h["sum"] // h["n"])), fmt_pct(h["bins"], 0.5, h["maxabs"]), fmt_pct(h["bins"], 0.99, h["maxabs"]),
             fmt_pct(h["bins"], 0.999, h["maxabs"]), h["maxabs"], g1, g25))
     lines.append("")
     lines.append("| guard margin | samples | smallest (us) | outside the slot | inside G/2 |")
@@ -295,6 +308,11 @@ def detail(label, a):
                      c["slots"], c["skipped"] + c["retunefail"], c["skipped"], c["retunefail"], c["txok"], c["txlate"],
                      c["overrun"], c["outliers"], c["steps"], len(a.reboots),
                      (" at " + ", ".join(t.strftime("%m-%d %H:%M") for t in a.reboots)) if a.reboots else ""))
+    if a.jumps:
+        lines.append("")
+        lines.append("%d interval worst values over 1 s left out: readings across a jump of network time "
+                     "(time source changed), not slot timing. Their samples stay in the counts, and the means "
+                     "they could distort are shown as ?." % a.jumps)
     lines.append("")
     return "\n".join(lines)
 

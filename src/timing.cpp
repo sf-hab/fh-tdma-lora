@@ -64,8 +64,12 @@ void reset() {
   portEXIT_CRITICAL(&s_mux);
 }
 
+// A reading over 1 s isn't slot timing: the network time jumped between the two
+// readings (time source changed, e.g. free-running time to GPS UTC).
+static const int32_t JUMP_US = 1000000;
+
 void add(Hist hi, int32_t us) {
-  if (hi >= HIST_COUNT) return;
+  if (hi >= HIST_COUNT || us > JUMP_US || us < -JUMP_US) return;
   int b = binOf(us);
   int32_t a = us < 0 ? (us == INT32_MIN ? INT32_MAX : -us) : us;
   portENTER_CRITICAL(&s_mux);
@@ -81,7 +85,7 @@ void add(Hist hi, int32_t us) {
 }
 
 void margin(Margin mi, int32_t us) {
-  if (mi >= MARGIN_COUNT) return;
+  if (mi >= MARGIN_COUNT || us > JUMP_US || us < -JUMP_US) return;
   portENTER_CRITICAL(&s_mux);
   initOnce();
   MarginData& m = s_margin[mi];
