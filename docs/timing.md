@@ -215,7 +215,8 @@ What it shows:
   loop. If it lands while the radio task is working out its next wake-up, the wake-up time is
   read on the new clock as years away, and nothing wakes the task again before the 15 s
   watchdog. 3 of the 23 handovers in the logs crashed. The boards on the Pi stayed on their own
-  GPS, never handed over and never crashed.
+  GPS, never handed over and never crashed. The radio task now wakes at least every two
+  slots, so a clock reset can't leave it asleep. Not yet measured after the fix.
 
 ### Every combination
 
