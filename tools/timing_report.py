@@ -32,6 +32,7 @@ HISTS = ["syncpps", "syncbcn", "wake", "retune", "txstart", "txlat", "rxarr"]
 MARGINS = ["txtail", "rxlead", "rxtail"]
 FIXED = ["fw", "env", "cpu", "name", "uptime", "src", "quality", "txlatnow", "slots", "txok", "txlate", "overrun",
          "retunefail", "skipped", "outliers", "steps"]
+JUMPY = ("wake", "txstart", "rxarr")  # figures in network time: a time jump lands in their sum
 JUMP_US = 1000000  # a reading over 1 s is a jump of network time, not slot timing
 TS_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)\s")
 
@@ -251,7 +252,9 @@ def row(label, a):
     h = hs("txlat")
     cells.append("-" if not h["n"] else "%d / %s" % (h["sum"] // h["n"], h["maxabs"]))
     h = hs("rxarr")
-    cells.append("-" if not h["n"] else "%d / %s" % (h["sum"] // h["n"], h["maxabs"]))
+    # A reading across a jump of network time (older firmware) is in the sum: no mean then.
+    mean = "?" if a.jumps else "%d" % (h["sum"] // h["n"]) if h["n"] else "-"
+    cells.append("-" if not h["n"] else "%s / %s" % (mean, h["maxabs"]))
     cells.append("%d (%.3f%%)" % (a.c["txlate"], late_pct))
     cells.append("%d of %d" % (a.c["skipped"] + a.c["retunefail"], a.c["slots"]))
     cells.append("%d of %d" % (viol, rx["n"]))
@@ -288,8 +291,8 @@ def detail(label, a):
             continue
         g1, n = share_at_or_above(h["bins"], 1000)
         g25, _ = share_at_or_above(h["bins"], 2500)
-        lines.append("| %s | %d | %d | %s | %s | %s | %s | %d | %d |" % (
-            names[k], h["n"], h["sum"] // h["n"], fmt_pct(h["bins"], 0.5, h["maxabs"]), fmt_pct(h["bins"], 0.99, h["maxabs"]),
+        lines.append("| %s | %d | %s | %s | %s | %s | %s | %d | %d |" % (
+            names[k], h["n"], ("?" if a.jumps and k in JUMPY else "%d" % (h["sum"] // h["n"])), fmt_pct(h["bins"], 0.5, h["maxabs"]), fmt_pct(h["bins"], 0.99, h["maxabs"]),
             fmt_pct(h["bins"], 0.999, h["maxabs"]), h["maxabs"], g1, g25))
     lines.append("")
     lines.append("| guard margin | samples | smallest (us) | outside the slot | inside G/2 |")
@@ -308,7 +311,8 @@ def detail(label, a):
     if a.jumps:
         lines.append("")
         lines.append("%d interval worst values over 1 s left out: readings across a jump of network time "
-                     "(time source changed), not slot timing. Their samples stay in the counts." % a.jumps)
+                     "(time source changed), not slot timing. Their samples stay in the counts, and the means "
+                     "they could distort are shown as ?." % a.jumps)
     lines.append("")
     return "\n".join(lines)
 
