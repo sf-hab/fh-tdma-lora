@@ -429,9 +429,17 @@ static bool lightSleepOk() {
   return !voice::floorBusy() && !voice::transmitting();
 }
 
+// Longest the radio task sleeps in one go. The slotted loop works out its wake-up
+// time in network time; if the main loop resets or steps the clock in between
+// (timesrc.cpp: handover to GPS time), that target can be hours or years away on
+// the new time scale, and the task would sleep until the watchdog fires (15 s).
+// Waking after two slots at most lets the loop start again on the new time.
+static const int64_t MAX_WAIT_US = 2 * SLOT_US;
+
 // Wait until the radio interrupts or the local clock reaches untilLocal.
 static void waitUntil(int64_t untilLocal) {
   int64_t left = untilLocal - timebase::localUs();
+  if (left > MAX_WAIT_US) left = MAX_WAIT_US;
   if (left > 2500) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS((left - 1500) / 1000));
     return;
@@ -721,6 +729,7 @@ static void runSlotted() {
   }
   if (s_asleepSlot == slot && s_state == State::Idle && !havePending && lightSleepOk()) {
     int64_t left = nextNet - timebase::nowUs();
+    if (left > MAX_WAIT_US) left = MAX_WAIT_US;  // clock stepped since nextNet was worked out
     if (left >= LS_MIN_US) {
 #if PLAT_ESP32
       int64_t t0 = esp_timer_get_time();
@@ -949,7 +958,7 @@ static void radioTask(void*) {
 #if PLAT_STM32
   plat::seedRandom();  // random() state is per task on this core (plat.h)
 #endif
-  esp_task_wdt_add(nullptr);  // reset below every pass; the longest wait is one slot
+  esp_task_wdt_add(nullptr);  // reset below every pass; the longest wait is two slots (MAX_WAIT_US)
   for (;;) {
     esp_task_wdt_reset();
     handleIrq();
