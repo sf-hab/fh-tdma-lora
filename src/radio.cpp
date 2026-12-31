@@ -663,7 +663,11 @@ static void runSlotted() {
       if (n && ((slot - (p < 0 ? 0 : p)) / n) % 8 == 0) keep = true;
       if (voice::floorBusy() || voice::transmitting()) keep = true;
       if (!keep) {
+#ifdef RADIO_SX1262
+        s_radio.standby(RADIOLIB_SX126X_STANDBY_RC, true);  // TCXO off while asleep (power save)
+#else
         s_radio.standby();
+#endif
         s_state = State::Idle;
         s_counters.slotsAsleep++;
         s_asleepSlot = slot;
@@ -992,6 +996,15 @@ static void boardRf() {
 static int configLoRa(bool boot) {
   s_radioPower = -100;
 #ifdef RADIO_SX1262
+  // Standby on the crystal oscillator (STDBY_XOSC), not the RC oscillator. RadioLib
+  // goes to standby at the start of every startReceive(); from STDBY_RC the SX126x
+  // switches its TCXO off and on again and waits the TCXO start-up time (RadioLib's
+  // 5 ms) before it listens. Measured in a 24 h timing run on 0.38.4: every slot's
+  // retune took 6.0-10.4 ms, so receivers were deaf past the guard time and every
+  // transmission started ~4.4 ms late (docs/timing.md). TX doesn't go through
+  // standby, which is why it was fast. Costs well under 1 mA; power save still
+  // sleeps on the RC oscillator.
+  s_radio.standbyXOSC = true;
   // Sync word 0x12 maps to 0x1424 on the SX126x, which talks to SX127x private networks.
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
                          chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE, s_tcxoV);
