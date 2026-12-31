@@ -1003,8 +1003,10 @@ static int configLoRa(bool boot) {
   // retune took 6.0-10.4 ms, so receivers were deaf past the guard time and every
   // transmission started ~4.4 ms late (docs/timing.md). TX doesn't go through
   // standby, which is why it was fast. Costs well under 1 mA; power save still
-  // sleeps on the RC oscillator.
-  s_radio.standbyXOSC = true;
+  // sleeps on the RC oscillator. Set only once begin() has configured the TCXO:
+  // begin() itself goes to standby before the TCXO is set up, and STDBY_XOSC
+  // fails there (SPI command failed, -707), so the radio is never found.
+  s_radio.standbyXOSC = false;
   // Sync word 0x12 maps to 0x1424 on the SX126x, which talks to SX127x private networks.
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
                          chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE, s_tcxoV);
@@ -1025,6 +1027,7 @@ static int configLoRa(bool boot) {
   }
   boardRf();
 #ifdef RADIO_SX1262
+  s_radio.standbyXOSC = true;
   s_radio.setCRC(2);
   s_radio.setDio1Action(onRadioIrq);  // DIO1 signals both TX done and RX done
 #else
