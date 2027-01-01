@@ -129,7 +129,7 @@ pins to avoid for each board: [docs/wiring.md](docs/wiring.md).
 | LilyGO T3 LoRa32 V2.1 | GPIO34 | GPIO4 | GPIO39 | |
 | LilyGO T-Beam (all) | built in | built in | built in | nothing |
 | LilyGO T-Beam Supreme | built in | built in | built in | nothing |
-| XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | |
+| XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | voice build: mic, amp, PTT on D1-D5, see below |
 | RAK4631 / RAK 1 W kit | slot A | slot A | slot A | nothing: GPS module in sensor slot A |
 | E22-400M22S + DevKitC | GPIO16 | GPIO17 | GPIO4 | E22: SCK 18, MISO 19, MOSI 23, NSS 5, NRST 27, BUSY 26, DIO1 33, RXEN 14, TXEN 13, 3.3 V |
 
@@ -147,6 +147,19 @@ Heltec V2 pin card.
 | GPIO6 ("13") | MAX98357A DIN (VIN 5V or 3V3; speaker on + and - only) |
 | GPIO20 ("17") | PTT button to GND |
 | GPIO1 ("33", the first one) / GPIO7 ("21") | GPS TX / GPS PPS |
+
+XIAO voice build (`xiao_s3_wio_voice`), same parts on the same I2S bus:
+
+| XIAO | Wire to |
+|---|---|
+| D3 (GPIO4) | mic SCK/BCLK and MAX98357A BCLK |
+| D4 (GPIO5) | mic WS/LRCL and MAX98357A LRC |
+| D1 (GPIO2) | mic SD/DOUT (L/R or SEL to GND, power from 3V3) |
+| D5 (GPIO6) | MAX98357A DIN (VIN 5V or 3V3; speaker on + and - only) |
+| D2 (GPIO3) | PTT button to GND |
+
+An SPH0645 mic works on the same pins with `audio mictype sph0645`. Full table, power pins
+and building tips: [Voice wiring](docs/wiring.md#voice-wiring-microphone-amplifier-and-push-to-talk).
 
 A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://github.com/sf-hab/fhtdma-pi)).
 
@@ -167,7 +180,7 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
 - **Time:** `set time auto` (default): a node's own GPS (PPS) when it has a fix, else the
   time beacons of the best source heard (GPS before free-running, then the lower ID), else
   the node becomes the source itself. Time sources hand over by themselves.
-- **Voice (Heltec V3):** Codec2 push-to-talk at 2400 (default), 1600 or 1200 bit/s.
+- **Voice (Heltec V3, XIAO voice build):** Codec2 push-to-talk at 2400 (default), 1600 or 1200 bit/s.
   The talker gets every slot while PTT is held.
 - **Bands:** `set band 915` (Part 15, default), `33cm` or `70cm` (Part 97: needs
   `set mycall`; identifies by CW and RTTY on a fixed frequency).

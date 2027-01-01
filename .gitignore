@@ -4,3 +4,4 @@
 logs/
 boards.txt
 test/host/sim/build_scale/
+test/host/sim/build_fault/
