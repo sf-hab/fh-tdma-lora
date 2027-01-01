@@ -2,8 +2,8 @@
 
 [Back to the README](../README.md)
 
-Everything you wire yourself, board by board: GPS (with PPS), audio and PTT
-(Heltec V3), the E22 module on a DevKitC, and the Pi bridge. The radio and OLED are
+Everything you wire yourself, board by board: GPS (with PPS), voice (mic, amp and PTT on
+the Heltec V3 and the XIAO voice build), the E22 module on a DevKitC, and the Pi bridge. The radio and OLED are
 built into most boards; their pins are listed for reference only.
 
 **Rules for every board**
@@ -21,13 +21,13 @@ built into most boards; their pins are listed for reference only.
 
 | Board (env) | GPS TX → ESP32 | ESP32 → GPS RX | GPS PPS | Other things to wire |
 |---|---|---|---|---|
-| Heltec V3 / V3.2 (`heltec_v3`) | GPIO1 | not wired | GPIO7 | INMP441 mic, MAX98357A amp, PTT (below) |
+| Heltec V3 / V3.2 (`heltec_v3`) | GPIO1 | not wired | GPIO7 | mic, amp, PTT ([Voice wiring](#voice-wiring-microphone-amplifier-and-push-to-talk)) |
 | Heltec V2 (`heltec_v2`) | GPIO23 | GPIO17 | GPIO39 | none |
 | LilyGO T3 LoRa32 V2.1_1.6 (`lora32_v21`) | GPIO34 | GPIO4 | GPIO39 | none |
 | LilyGO T-Beam, all variants (`tbeam`, `tbeam_sx1262`, `tbeam_433`, `tbeam_sx1262_433`) | built in (34) | built in (12) | built in (37) | none: GPS, radio and OLED are on the board |
 | LilyGO T-Beam Supreme (`tbeam_supreme`) | built in (9) | built in (8) | built in (6) | none: GPS, radio and OLED are on the board |
 | Seeed XIAO ESP32-S3 + Wio-SX1262 (`xiao_s3_wio`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | none: the radio is on the kit |
-| Seeed XIAO ESP32-S3 + Wio-SX1262, voice (`xiao_s3_wio_voice`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | INMP441 mic, MAX98357A amp, PTT on D1-D5 (below) |
+| Seeed XIAO ESP32-S3 + Wio-SX1262, voice (`xiao_s3_wio_voice`) | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | mic, amp, PTT on D1-D5 ([Voice wiring](#voice-wiring-microphone-amplifier-and-push-to-talk)) |
 | Ebyte E22-400M22S + ESP32 DevKitC (`e22_400m_esp32`) | GPIO16 | GPIO17 | GPIO4 | the whole E22 module (below) |
 | RAK WisBlock RAK4631 or 1 W kit (`rak4631`, `rak3401_1w`) | slot A (P0.15) | slot A (P0.16) | slot A (P0.17) | none: plug the GPS module into sensor slot A |
 
@@ -69,6 +69,89 @@ Pin 1 of a header is the end pin marked with a square pad or a "1"; on the Helte
 is at the same end of both headers. Heltec's [V3.2 pin map](https://resource.heltec.cn/download/WiFi_LoRa_32_V3/Wi-Fi_LoRa32_V3.2_Pinmap.png)
 shows every position. A battery connects to the battery socket (JST), not to a header pin.
 
+## Voice wiring: microphone, amplifier and push-to-talk
+
+Two builds have voice: the **Heltec V3 / V3.2** (`heltec_v3`, always) and the **XIAO
+ESP32-S3 + Wio-SX1262 voice build** (`xiao_s3_wio_voice`). Each needs three parts: an I2S
+microphone (INMP441 or SPH0645), a MAX98357A I2S amplifier with a 4-8 ohm speaker, and a
+push button for push-to-talk. Run on hardware so far: XIAO voice boards with an SPH0645 and
+a MAX98357A, talking to each other over the air, and Heltec V3 boards with an INMP441.
+
+The mic and the amp share one I2S bus: the same bit clock and word select wires go to both,
+and each has its own data wire.
+
+| Part and pin | Heltec V3 / V3.2 | XIAO voice build |
+|---|---|---|
+| Mic power (INMP441 VDD, SPH0645 3V) | 3V3 | 3V3 |
+| Mic GND | GND | GND |
+| Mic bit clock (INMP441 SCK, SPH0645 BCLK) | GPIO4 | GPIO4 (D3) |
+| Mic word select (INMP441 WS, SPH0645 LRCL) | GPIO5 | GPIO5 (D4) |
+| Mic data (INMP441 SD, SPH0645 DOUT) | GPIO2 | GPIO2 (D1) |
+| Mic channel (INMP441 L/R, SPH0645 SEL) | GND (left channel) | GND (left channel) |
+| Amp VIN | 5V (louder) or 3V3 | 5V (louder) or 3V3 |
+| Amp GND | GND | GND |
+| Amp BCLK | GPIO4, shared with the mic | GPIO4 (D3), shared with the mic |
+| Amp LRC | GPIO5, shared with the mic | GPIO5 (D4), shared with the mic |
+| Amp DIN | GPIO6 | GPIO6 (D5) |
+| Amp SD and GAIN | leave unconnected (on, 9 dB gain) | leave unconnected (on, 9 dB gain) |
+| Speaker | amp + and - only, neither to GND | amp + and - only, neither to GND |
+| PTT button | GPIO20 and GND | GPIO3 (D2) and GND |
+
+Where the 3V3, 5V and GND pins are on each board: [Power and ground pins](#power-and-ground-pins).
+On the XIAO the voice parts take the last five free pads, so the voice build has no OLED and
+no slot timing pulse; the GPS stays on D7, D6 and D0. GPIO3 (D2) is a strapping pin that only
+counts at power-up with a special eFuse set, so a PTT button there is safe; just don't hold
+PTT while plugging in. PTT has an internal pull-up and a 20 ms debounce. Never wire PTT to 5 V.
+
+With an SPH0645, type `audio mictype sph0645` once (saved); the INMP441 is the default.
+
+**Tips from building the voice boards**
+
+- **Push button:** on a 4-leg tactile switch, the two legs on each side are always joined.
+  Wire the GPIO and GND to diagonally opposite legs, or PTT reads as held all the time
+  (`audio` shows the PTT state).
+- **Shared clocks:** a bad joint on the bit clock (or word select) silences the mic and the
+  amp together. If both are dead, check those two wires first.
+- **Amp ground and SD:** the amp needs its own good GND. Its SD pin must not go to GND
+  (that switches it off).
+- **Breadboards:** a loose XIAO or radio board on a breadboard gives "Radio init failed"
+  or no USB. Press the Wio-SX1262 board firmly onto the XIAO.
+- **Volume:** start quiet. `audio gain -30` before `audio tone on`, then raise it.
+- Keep the mic leads under about 10 cm.
+
+**Bench checks**
+
+1. `audio meter on`, then talk: the level should rise from about -70 dBFS to -30 or
+   higher. If it stays near -120 or never moves, try `audio mic right`. With an SPH0645,
+   check `audio mictype sph0645` first and the `mic data` line in `audio`.
+2. `audio tone on`: a 1 kHz tone on the output. `audio tone off` to stop.
+3. `audio loop ptt`: hold PTT and talk to hear yourself (keep the speaker away from
+   the mic). `[PTT down]` / `[PTT up]` print on the terminal and PTT shows on the OLED (Heltec).
+
+### How the firmware drives the mic and amp
+
+The SPH0645 goes to sleep with a slow bit clock, so with it the I2S bus runs at 32 kHz (2.048 MHz bit clock) instead of 8 kHz,
+and the firmware filters the audio down to 8 kHz for Codec2 and back up to 32 kHz for
+the amp, which shares the clocks. The INMP441 runs at 8 kHz.
+
+The SPH0645 is known to change its data line right at the clock edge where the ESP32
+reads it, which can shift every sample by one bit. At start the firmware tries the
+ESP32-S3's three SD input delay settings and keeps one that reads clean 18-bit samples;
+`audio` shows the result on the `mic data` line (`ok (18 bits)`, or `one bit late
+(corrected)`, which is also fine). If it says `one bit early (sign bit lost)` the audio
+will be harsh: try `audio sdelay 0`, `1` and `2` by hand, and `audio sdelay auto` to go
+back. Its DC offset is removed in software; `audio` shows it as `DC offset`.
+
+I2S runs as master at 8 kHz (32 kHz with the SPH0645) with 32-bit slots, both directions
+on one port. The mic sample is shifted right 14 bits to 16-bit PCM with the DC removed. Each output sample
+goes in both slots, so the amp plays it whatever its SD pin selects. Amp gain: GAIN
+unconnected = 9 dB, to GND = 12 dB, 100k to GND = 15 dB, to VIN = 6 dB, 100k to VIN = 3 dB.
+`audio gain <dB>` sets the output level for the tone and loopback, -40 to +30 dB,
+default -12, saved in flash.
+
+Without an amp board, set `AUDIO_OUT_I2S 0` in `include/config.h`: GPIO6 then puts out
+8-bit sigma-delta at 312 kHz for a 1k/10nF RC low-pass into a small powered speaker.
+
 ## Heltec WiFi LoRa 32 V3 / V3.2
 
 Radio (SX1262) and OLED are built in. Heltec's pin map shows where each GPIO is on the
@@ -94,70 +177,7 @@ GPIO26 or 33-38 (flash), GPIO0, 3, 45 or 46 (boot strapping), or RST.
 Built in: LoRa SCK 9, MISO 11, MOSI 10, CS 8, RST 12, BUSY 13, DIO1 14; OLED SDA 17,
 SCL 18, RST 21, Vext 36 (low powers the OLED); LED 35.
 
-### Audio and PTT (Heltec V3 only)
-
-The mic and the MAX98357A amp share one I2S bus: same bit clock and word select,
-separate data lines.
-
-| Part | Pin | Heltec V3 |
-|---|---|---|
-| INMP441 VDD / GND | power | 3V3 / GND |
-| INMP441 SCK | I2S bit clock | GPIO4 |
-| INMP441 WS | I2S word select | GPIO5 |
-| INMP441 SD | data from mic | GPIO2 |
-| INMP441 L/R | channel select | GND (left channel) |
-| MAX98357A VIN / GND | power | 5V (louder) or 3V3 / GND |
-| MAX98357A BCLK | I2S bit clock | GPIO4 (shared with mic SCK) |
-| MAX98357A LRC | I2S word select | GPIO5 (shared with mic WS) |
-| MAX98357A DIN | data to amp | GPIO6 |
-| MAX98357A SD, GAIN | leave unconnected | (on, 9 dB gain) |
-| Speaker | 4-8 ohm | amp + and - only, neither to GND |
-| PTT switch | to GND when pressed | GPIO20 (internal pull-up, 20 ms debounce) |
-
-Keep the mic leads under about 10 cm. Never wire PTT to 5 V.
-
-**SPH0645 mic instead of the INMP441.** Same pins, different labels (Adafruit breakout
-names first):
-
-| SPH0645 | Pin | Heltec V3 | XIAO voice build |
-|---|---|---|---|
-| 3V / GND | power | 3V3 / GND | 3V3 / GND |
-| BCLK | I2S bit clock (shared with amp BCLK) | GPIO4 | GPIO4 (D3) |
-| LRCL | I2S word select (shared with amp LRC) | GPIO5 | GPIO5 (D4) |
-| DOUT | data from mic | GPIO2 | GPIO2 (D1) |
-| SEL | channel select | GND (left channel) | GND (left channel) |
-
-Then type `audio mictype sph0645` once (saved). The SPH0645 goes to sleep with a slow
-bit clock, so with it the I2S bus runs at 32 kHz (2.048 MHz bit clock) instead of 8 kHz,
-and the firmware filters the audio down to 8 kHz for Codec2 and back up to 32 kHz for
-the amp, which shares the clocks. The INMP441 stays at 8 kHz as before.
-
-The SPH0645 is known to change its data line right at the clock edge where the ESP32
-reads it, which can shift every sample by one bit. At start the firmware tries the
-ESP32-S3's three SD input delay settings and keeps one that reads clean 18-bit samples;
-`audio` shows the result on the `mic data` line (`ok (18 bits)`, or `one bit late
-(corrected)`, which is also fine). If it says `one bit early (sign bit lost)` the audio
-will be harsh: try `audio sdelay 0`, `1` and `2` by hand, and `audio sdelay auto` to go
-back. Its DC offset is removed in software; `audio` shows it as `DC offset`.
-
-I2S runs as master at 8 kHz (32 kHz with the SPH0645) with 32-bit slots, both directions
-on one port. The mic sample is shifted right 14 bits to 16-bit PCM with the DC removed. Each output sample
-goes in both slots, so the amp plays it whatever its SD pin selects. Amp gain: GAIN
-unconnected = 9 dB, to GND = 12 dB, 100k to GND = 15 dB, to VIN = 6 dB, 100k to VIN = 3 dB.
-`audio gain <dB>` sets the output level for the tone and loopback, -40 to +30 dB,
-default -12, saved in flash.
-
-Without an amp board, set `AUDIO_OUT_I2S 0` in `include/config.h`: GPIO6 then puts out
-8-bit sigma-delta at 312 kHz for a 1k/10nF RC low-pass into a small powered speaker.
-
-Bench checks:
-
-1. `audio meter on`, then talk: the level should rise from about -70 dBFS to -30 or
-   higher. If it stays near -120 or never moves, try `audio mic right`. With an SPH0645,
-   check `audio mictype sph0645` first and the `mic data` line in `audio`.
-2. `audio tone on`: a 1 kHz tone on the output. `audio tone off` to stop.
-3. `audio loop ptt`: hold PTT and talk to hear yourself (keep the speaker away from
-   the mic). `[PTT down]` / `[PTT up]` print on the terminal and PTT shows on the OLED.
+Voice (mic, amp, push-to-talk): see [Voice wiring](#voice-wiring-microphone-amplifier-and-push-to-talk).
 
 ## Heltec WiFi LoRa 32 V2
 
@@ -236,23 +256,7 @@ The radio board plugs onto the XIAO; only the GPS is wired. Pad names in bracket
 | 2 (D1) | slot timing pulse (optional) | scope probe |
 | 5 (D4) / 6 (D5) | OLED SDA / SCL | the expansion board's SSD1306, if fitted |
 
-**Voice build (`xiao_s3_wio_voice`).** The same kit with the Heltec V3's voice parts (INMP441
-or SPH0645 mic, MAX98357A amp and speaker, PTT button). It uses the last five free pads, so this build
-has no OLED and no slot timing pulse; the GPS wiring above stays.
-
-| GPIO | Used for | Wire to |
-|---|---|---|
-| 4 (D3) | I2S bit clock | INMP441 SCK and MAX98357A BCLK |
-| 5 (D4) | I2S word select | INMP441 WS and MAX98357A LRC |
-| 2 (D1) | mic data | INMP441 SD |
-| 6 (D5) | audio out | MAX98357A DIN |
-| 3 (D2) | PTT | push button to GND (internal pull-up) |
-
-INMP441: VDD 3V3, GND, L/R to GND (left channel). An SPH0645 goes on the same pads: BCLK to
-D3, LRCL to D4, DOUT to D1, SEL to GND, 3V to 3V3, then `audio mictype sph0645` (see the
-SPH0645 notes under the Heltec V3 above). MAX98357A: VIN 5V (louder) or 3V3, GND,
-speaker on its + and - outputs. GPIO3 is a strapping pin that only counts at power-up with
-a special eFuse set, so a PTT button there is safe; just don't hold PTT while plugging in.
+**Voice build (`xiao_s3_wio_voice`):** mic, amp and PTT on D1-D5, see [Voice wiring](#voice-wiring-microphone-amplifier-and-push-to-talk). That build has no OLED and no slot timing pulse.
 
 The terminal is the XIAO's own USB-C port (GPIO19/20). Built in (kit): LoRa SCK 7 (D8),
 MISO 8 (D9), MOSI 9 (D10), NSS 41, RST 42, BUSY 40, DIO1 39, RX enable 38, DIO2 drives
