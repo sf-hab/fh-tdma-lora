@@ -861,7 +861,11 @@ static void managerOnFrame() {
   for (int p = 1; p < s_sch.n; p++)
     if (s_sch.owner[p] == OWNER_FREE && !alwaysSyncLocked(p)) freeCount++;  // a sync-only position takes no JOIN
   portEXIT_CRITICAL(&s_mux);
-  if (freeCount == 0) managerGrow();
+  // Grow with one free position left, not none: the directory goes out in a
+  // free position every other frame, and with only one, JOINs (kept off sync
+  // slots like the directory) all landed in the frames the manager itself was
+  // sending there, and no new node got in.
+  if (freeCount < 2) managerGrow();
   managerPickDeputies();
   // A portable manager hands a home net to its first deputy (never a portable
   // board): it stops sending beacons and rejoins as a member, and the deputy
