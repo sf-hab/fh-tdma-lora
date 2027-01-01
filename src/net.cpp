@@ -346,6 +346,7 @@ static void startListening() {
 
 // Time mode auto keeps every SYNC_PERIOD-th slot for time sync (radio.cpp): no
 // net packet goes out there.
+static bool s_lastFreeHalfSync = false;  // manager: see managerOnFrame
 static bool syncSlotAt(int64_t t) { return g_settings.timeMode == TimeMode::Auto && t % SYNC_PERIOD == 0; }
 // A position on a sync slot in every frame (N a multiple of SYNC_PERIOD): its
 // owner could never send, and a JOIN or DIRECTORY put there is never sent.
@@ -861,11 +862,18 @@ static void managerOnFrame() {
   for (int p = 1; p < s_sch.n; p++)
     if (s_sch.owner[p] == OWNER_FREE && !alwaysSyncLocked(p)) freeCount++;  // a sync-only position takes no JOIN
   portEXIT_CRITICAL(&s_mux);
-  // Grow with one free position left, not none: the directory goes out in a
-  // free position every other frame, and with only one, JOINs (kept off sync
-  // slots like the directory) all landed in the frames the manager itself was
-  // sending there, and no new node got in.
-  if (freeCount < 2) managerGrow();
+  if (freeCount == 0) managerGrow();
+  // One free position, on a sync slot in every other frame (N = 16, 14 boards):
+  // it takes a packet only every other frame.
+  s_lastFreeHalfSync = false;
+  if (freeCount == 1) {
+    portENTER_CRITICAL(&s_mux);
+    int64_t fs = s_sch.s0 + (nowSlot() - s_sch.s0) / s_sch.n * s_sch.n;  // this frame's start
+    for (int p = 1; p < s_sch.n; p++)
+      if (s_sch.owner[p] == OWNER_FREE && !alwaysSyncLocked(p))
+        s_lastFreeHalfSync = syncSlotAt(fs + p) || syncSlotAt(fs + s_sch.n + p);
+    portEXIT_CRITICAL(&s_mux);
+  }
   managerPickDeputies();
   // A portable manager hands a home net to its first deputy (never a portable
   // board): it stops sending beacons and rejoins as a member, and the deputy
@@ -893,7 +901,10 @@ static void managerOnFrame() {
   portENTER_CRITICAL(&s_mux);
   s_sch.skipBeacon = skip;
   portEXIT_CRITICAL(&s_mux);
-  if (s_frameCount % 2 == 0) managerSendDirectory();
+  // Then JOINs (kept off sync slots like the directory) can use it only in the
+  // frames the directory would: send the directory every 4th frame, or no new
+  // node gets in (scale sim, 14 of 16 boards).
+  if (s_frameCount % (s_lastFreeHalfSync ? 4 : 2) == 0) managerSendDirectory();
 }
 
 // ---------------------------------------------------------------------------
