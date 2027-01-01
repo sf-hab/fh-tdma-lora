@@ -349,22 +349,40 @@ static void startListening() {
   setRole(Role::Listen);
 }
 
-// Pick a random free position in the next frame and schedule pkt there.
+// Time mode auto keeps every SYNC_PERIOD-th slot for time sync (radio.cpp): no
+// net packet goes out there.
+static bool s_lastFreeHalfSync = false;  // manager: see managerOnFrame
+static bool syncSlotAt(int64_t t) { return g_settings.timeMode == TimeMode::Auto && t % SYNC_PERIOD == 0; }
+// A position on a sync slot in every frame (N a multiple of SYNC_PERIOD): its
+// owner could never send, and a JOIN or DIRECTORY put there is never sent.
+static bool alwaysSyncLocked(int p) {
+  uint16_t n = s_sch.n;
+  return g_settings.timeMode == TimeMode::Auto && n && n % SYNC_PERIOD == 0 &&
+         ((s_sch.s0 + p) % SYNC_PERIOD + SYNC_PERIOD) % SYNC_PERIOD == 0;
+}
+
+// Pick a random free position in the next frame or the one after and schedule
+// pkt there, never on a time sync slot. At N = 16 with one free position left,
+// that position fell on a sync slot in every other frame, the directory went
+// out every other frame into exactly those, and it stopped for good (bench, 14
+// boards, 2026-12-31).
 static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len) {
   int64_t s = nowSlot();
   portENTER_CRITICAL(&s_mux);
   uint16_t n = s_sch.n;
-  static uint8_t freePos[256];
+  static uint16_t ahead[256];  // slots after s: under 2 N, so 16 bits (RAM on the E77)
   int nf = 0;
-  for (int p = 1; p < n; p++)
-    if (s_sch.owner[p] == OWNER_FREE) freePos[nf++] = p;
+  int cur = n ? positionLocked(s + 2) : 0;
+  for (int p = 1; p < n; p++) {
+    if (s_sch.owner[p] != OWNER_FREE) continue;
+    int64_t t = s + 2 + ((p - cur) % n + n) % n;  // first absolute slot after s+1 with position p
+    if (syncSlotAt(t)) t += n;
+    if (!syncSlotAt(t)) ahead[nf++] = (uint16_t)(t - s);
+  }
   portEXIT_CRITICAL(&s_mux);
   if (!nf || !n) return false;
-  int p = freePos[random(0, nf)];
-  // First absolute slot after s+1 with position p.
+  int64_t target = s + ahead[random(0, nf)];
   portENTER_CRITICAL(&s_mux);
-  int cur = positionLocked(s + 2);
-  int64_t target = s + 2 + ((p - cur) % n + n) % n;
   s_sch.schedSlot = target;
   memcpy(s_sch.sched, pkt, len);
   s_sch.schedLen = (uint8_t)len;
@@ -461,7 +479,7 @@ static void managerAllocate(uint32_t permId, const char* name) {
   int freeP = -1;
   if (!hasSlot)
     for (int p = 1; p < s_sch.n; p++)
-      if (s_sch.owner[p] == OWNER_FREE) { freeP = p; break; }
+      if (s_sch.owner[p] == OWNER_FREE && !alwaysSyncLocked(p)) { freeP = p; break; }
   portEXIT_CRITICAL(&s_mux);
 
   if (!hasSlot && freeP < 0) {
@@ -847,9 +865,20 @@ static void managerOnFrame() {
   int freeCount = 0;
   portENTER_CRITICAL(&s_mux);
   for (int p = 1; p < s_sch.n; p++)
-    if (s_sch.owner[p] == OWNER_FREE) freeCount++;
+    if (s_sch.owner[p] == OWNER_FREE && !alwaysSyncLocked(p)) freeCount++;  // a sync-only position takes no JOIN
   portEXIT_CRITICAL(&s_mux);
   if (freeCount == 0) managerGrow();
+  // One free position, on a sync slot in every other frame (N = 16, 14 boards):
+  // it takes a packet only every other frame.
+  s_lastFreeHalfSync = false;
+  if (freeCount == 1) {
+    portENTER_CRITICAL(&s_mux);
+    int64_t fs = s_sch.s0 + (nowSlot() - s_sch.s0) / s_sch.n * s_sch.n;  // this frame's start
+    for (int p = 1; p < s_sch.n; p++)
+      if (s_sch.owner[p] == OWNER_FREE && !alwaysSyncLocked(p))
+        s_lastFreeHalfSync = syncSlotAt(fs + p) || syncSlotAt(fs + s_sch.n + p);
+    portEXIT_CRITICAL(&s_mux);
+  }
   managerPickDeputies();
   // A portable manager hands a home net to its first deputy (never a portable
   // board): it stops sending beacons and rejoins as a member, and the deputy
@@ -877,7 +906,10 @@ static void managerOnFrame() {
   portENTER_CRITICAL(&s_mux);
   s_sch.skipBeacon = skip;
   portEXIT_CRITICAL(&s_mux);
-  if (s_frameCount % 2 == 0) managerSendDirectory();
+  // Then JOINs (kept off sync slots like the directory) can use it only in the
+  // frames the directory would: send the directory every 4th frame, or no new
+  // node gets in (scale sim, 14 of 16 boards).
+  if (s_frameCount % (s_lastFreeHalfSync ? 4 : 2) == 0) managerSendDirectory();
 }
 
 // ---------------------------------------------------------------------------
