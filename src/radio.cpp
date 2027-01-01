@@ -33,7 +33,8 @@ namespace radio {
 #if PLAT_STM32
 // STM32WLE5 (Ebyte E77): the radio is inside the chip, on its own sub-GHz SPI.
 // The module's RF switch: PA6 = TX enable, PA7 = RX enable (Ebyte's E77 spec).
-static STM32WLx s_radio = new STM32WLx_Module();
+static STM32WLx_Module* const s_mod = new STM32WLx_Module();
+static STM32WLx s_radio = s_mod;
 static const uint32_t s_rfPins[Module::RFSWITCH_MAX_PINS] = {PIN_LORA_RXEN, PIN_LORA_TXEN, RADIOLIB_NC, RADIOLIB_NC,
                                                              RADIOLIB_NC};
 static const Module::RfSwitchMode_t s_rfTable[] = {
