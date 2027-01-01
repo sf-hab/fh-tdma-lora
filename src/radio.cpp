@@ -45,9 +45,11 @@ static const Module::RfSwitchMode_t s_rfTable[] = {
 #elif PLAT_NRF52
 // The radio's own SPI block (SPIM2) on the board's LoRa pins.
 static SPIClass s_spi(NRF_SPIM2, PIN_LORA_MISO, PIN_LORA_SCK, PIN_LORA_MOSI);
-static SX1262 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY, s_spi);
+static Module* const s_mod = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY, s_spi);
+static SX1262 s_radio = s_mod;
 #elif defined(RADIO_SX1262)
-static SX1262 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY);
+static Module* const s_mod = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY);
+static SX1262 s_radio = s_mod;
 #else
 static SX1276 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO0, PIN_LORA_RST, PIN_LORA_DIO1);
 #endif
@@ -1010,6 +1012,20 @@ static void boardRf() {
 #endif
 }
 
+#ifdef RADIO_SX1262
+// Standby on the crystal oscillator, or back on the RC oscillator. Only once begin()
+// or beginFSK() has set up the TCXO: both reset the chip and go to standby first, and
+// STDBY_XOSC fails there (the TCXO isn't powered yet), so the radio isn't found
+// (code -707). RadioLib sets the RX/TX fallback mode (the mode the chip drops to after
+// a packet) only inside begin(), so set it here too: after a transmission on STDBY_RC
+// the TCXO would go off and the next receive would wait its start-up time again.
+static void xoscStandby(bool on) {
+  s_radio.standbyXOSC = on;
+  uint8_t mode = on ? RADIOLIB_SX126X_RX_TX_FALLBACK_MODE_STDBY_XOSC : RADIOLIB_SX126X_RX_TX_FALLBACK_MODE_STDBY_RC;
+  s_mod->SPIwriteStream(RADIOLIB_SX126X_CMD_SET_RX_TX_FALLBACK_MODE, &mode, 1);
+}
+#endif
+
 static int configLoRa(bool boot) {
   s_radioPower = -100;
 #ifdef RADIO_SX1262
@@ -1020,8 +1036,8 @@ static int configLoRa(bool boot) {
   // retune took 6.0-10.4 ms, so receivers were deaf past the guard time and every
   // transmission started ~4.4 ms late (docs/timing.md). TX doesn't go through
   // standby, which is why it was fast. Costs well under 1 mA; power save still
-  // sleeps on the RC oscillator.
-  s_radio.standbyXOSC = true;
+  // sleeps on the RC oscillator. Turned on after begin() (xoscStandby()), off for it.
+  s_radio.standbyXOSC = false;
   // Sync word 0x12 maps to 0x1424 on the SX126x, which talks to SX127x private networks.
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
                          chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE, s_tcxoV);
@@ -1042,6 +1058,7 @@ static int configLoRa(bool boot) {
   }
   boardRf();
 #ifdef RADIO_SX1262
+  xoscStandby(true);
   s_radio.setCRC(2);
   s_radio.setDio1Action(onRadioIrq);  // DIO1 signals both TX done and RX done
 #if PLAT_STM32
@@ -1066,6 +1083,7 @@ static void sendRfId() {
   snprintf(text, sizeof(text), "DE %s", g_settings.name);
   LED_SET(LED_ON);
 #ifdef RADIO_SX1262
+  s_radio.standbyXOSC = false;  // beginFSK() resets the chip: see xoscStandby()
   int st = s_radio.beginFSK(f, 4.8, 5.0, 156.2, chipDbm(g_settings.powerDbm), 16, s_tcxoV);
 #else
   int st = s_radio.beginFSK(f, 4.8, 5.0, 125.0, chipDbm(g_settings.powerDbm), 16, false);

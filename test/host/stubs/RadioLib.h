@@ -7,7 +7,11 @@
 #define RADIOLIB_SX126X_STANDBY_RC 0x00
 #define RADIOLIB_SX126X_STANDBY_XOSC 0x01
 typedef unsigned long RadioLibTime_t;
-struct Module { Module(int, int, int, int = -1) {} };
+#define RADIOLIB_SX126X_CMD_SET_RX_TX_FALLBACK_MODE 0x93
+#define RADIOLIB_SX126X_RX_TX_FALLBACK_MODE_STDBY_XOSC 0x30
+#define RADIOLIB_SX126X_RX_TX_FALLBACK_MODE_STDBY_RC 0x20
+struct Module { Module(int, int, int, int = -1) {}
+  int16_t SPIwriteStream(uint16_t cmd, uint8_t* data, size_t numBytes, bool waitForGpio = true, bool verify = true); };
 // The real setFrequency/startTransmit etc. return int16_t status codes; [[nodiscard]]
 // is not on them in RadioLib, so neither here.
 struct RadioBase {
