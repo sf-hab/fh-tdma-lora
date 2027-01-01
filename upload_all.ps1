@@ -81,12 +81,19 @@ Write-Host "Boards:" -ForegroundColor Cyan
 $plan | ForEach-Object { Write-Host ("  {0,-6} {1}" -f $_.Port, $_.Env) }
 
 # Build each env once.
+# A build that fails leaves out only the boards that need it; the rest are still flashed.
 $envs = @($plan.Env | Sort-Object -Unique)
+$badEnvs = @()
 foreach ($e in $envs) {
     Write-Host "`nBuilding $e ..." -ForegroundColor Cyan
     & $pio run -e $e
-    if ($LASTEXITCODE -ne 0) { Write-Host "Build $e failed." -ForegroundColor Red; exit 1 }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Build $e failed: its boards are left out, the rest are flashed." -ForegroundColor Red
+        $badEnvs += $e
+    }
 }
+$skipped = @($plan | Where-Object { $badEnvs -contains $_.Env })
+$plan = @($plan | Where-Object { $badEnvs -notcontains $_.Env })
 
 # Flash: nobuild, so parallel uploads don't race on the build folder.
 $logDir = Join-Path $PSScriptRoot ".pio\upload_logs"
@@ -124,10 +131,18 @@ if ($OneAtATime) {
 
 Write-Host ""
 if ($ok.Count)     { Write-Host ("Uploaded:  " + ($ok -join ", ")) -ForegroundColor Green }
+$rc = 0
 if ($failed.Count) {
     Write-Host ("Failed:    " + ($failed -join ", ")) -ForegroundColor Red
     Write-Host "For a failed port: close its serial monitor, run again with -Ports COMx -OneAtATime,"
     Write-Host "or hold BOOT/PRG while the upload starts (a XIAO may need BOOT held while plugging in)."
-    exit 1
+    $rc = 1
 }
+if ($skipped.Count) {
+    Write-Host ("NOT FLASHED, their build failed (" + ($badEnvs -join ", ") + "); they still run their old firmware:") -ForegroundColor Red
+    $skipped | ForEach-Object { Write-Host ("  {0,-6} {1}" -f $_.Port, $_.Env) }
+    Write-Host "The build's errors are above."
+    $rc = 1
+}
+if ($rc) { exit $rc }
 Write-Host "Open a monitor with:  & `"$pio`" device monitor -p COMx -b 115200"

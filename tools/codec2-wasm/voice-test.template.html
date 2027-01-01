@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codec2 voice test</title>
+<meta name="claude:search" content="A push-to-talk voice test page: hold a big button, speak into the phone, and hear your voice played back through the Codec2 speech codec at 2400, 1600 or 1200 bits per second. It shows the original and coded waveforms, the data size per radio slot, and a short report of what the browser allowed. Like a walkie-talkie echo test or a codec loopback.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--deep:#071a2e;--ink:#ffffff;--sky:#8fd3ff;--pink:#ff5c8a;--dim:#a9bdd3;--line:#1e4166}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
+h1{font-weight:300;font-size:clamp(32px,7vw,52px);line-height:1.05;margin:4px 0 6px}
+p{margin:0 0 10px;max-width:70ch}
+.lede{color:var(--dim)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:24px;align-items:center;margin:22px 0}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}}
+#ptt{width:min(78vw,300px);aspect-ratio:1;border-radius:50%;border:6px solid var(--sky);background:var(--deep);color:var(--ink);font-family:inherit;font-weight:600;font-size:26px;line-height:1.2;cursor:pointer;margin:0 auto;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#ptt.live{background:var(--pink);border-color:#fff}
+#ptt:disabled{opacity:.5}
+#ptt:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+#state{text-align:center;margin-top:12px;color:var(--sky);min-height:1.5em}
+.waves{display:grid;gap:10px}
+.wave{background:var(--deep);border-radius:10px;padding:10px 12px}
+.wave b{font-weight:600;font-size:14px}
+.wave span{color:var(--dim);font-size:14px}
+canvas{display:block;width:100%;height:84px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+button{min-height:44px;padding:0 18px;border-radius:22px;border:2px solid var(--sky);background:transparent;color:var(--ink);font:600 16px inherit;cursor:pointer}
+button.main{background:var(--sky);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+.band{background:var(--deep);margin:0 -16px;padding:20px 16px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+label{display:block;font-size:14px;color:var(--dim)}
+select,input[type=range]{width:100%;min-height:44px;font-family:inherit;font-size:16px}
+select{background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:0 10px}
+input[type=range]{accent-color:var(--pink)}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--pink)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0}
+.nums div{border-top:2px solid var(--line);padding-top:6px}
+.nums strong{display:block;font-size:28px;font-weight:300;line-height:1.1}
+.nums small{color:var(--dim);font-size:14px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;font-size:14px;margin:8px 0}
+h2{font-weight:400;font-size:22px;margin:24px 0 8px}
+.warn{color:var(--pink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Codec2 voice test</h1>
+<p class="lede">Hold the button, say a sentence, let go. You hear it back through Codec2, the same codec and settings the boards use. Nothing goes over the radio.</p>
+
+<div class="stage">
+  <div>
+    <button id="ptt" type="button">Turn on the microphone</button>
+    <div id="state" aria-live="polite">Loading Codec2…</div>
+  </div>
+  <div class="waves">
+    <div class="wave"><b>What the mic heard</b> <span id="lenA"></span><canvas id="cvA"></canvas></div>
+    <div class="wave"><b>After Codec2</b> <span id="lenB"></span><canvas id="cvB"></canvas></div>
+    <div class="row">
+      <button id="playC" class="main" type="button" disabled>Play Codec2</button>
+      <button id="playO" type="button" disabled>Play original</button>
+      <button id="stop" type="button" disabled>Stop</button>
+    </div>
+  </div>
+</div>
+
+<div class="band">
+  <div class="set">
+    <div>
+      <label for="rate">Codec2 bit rate</label>
+      <select id="rate">
+        <option value="2400" selected>2400 bps (board default)</option>
+        <option value="1600">1600 bps</option>
+        <option value="1200">1200 bps</option>
+      </select>
+    </div>
+    <div>
+      <label for="gain">Mic gain before Codec2: <span id="gainV">0 dB</span></label>
+      <input id="gain" type="range" min="-10" max="30" step="1" value="0">
+    </div>
+    <div>
+      <label class="chk"><input id="clean" type="checkbox" checked> Phone voice cleanup (echo, noise, auto level)</label>
+    </div>
+  </div>
+  <div class="nums">
+    <div><strong id="nFrames">–</strong><small>Codec2 frames</small></div>
+    <div><strong id="nBytes">–</strong><small>bytes of voice data</small></div>
+    <div><strong id="nSlots">–</strong><small>radio slots it would fill</small></div>
+    <div><strong id="nSpeed">–</strong><small>coding speed vs real time</small></div>
+  </div>
+  <p class="lede">Changing the bit rate or gain re-codes your last recording, so you can compare without talking again.</p>
+</div>
+
+<h2>Report for Claude</h2>
+<p>After a try, copy this and paste it in the thread. It says what this phone and browser allowed.</p>
+<pre id="report">No test yet.</pre>
+<div class="row"><button id="copy" type="button">Copy report</button> <span id="copied" class="lede"></span></div>
+</main>
+
+<script>
+/* Codec2 compiled to WebAssembly by tools/build_codec2_wasm.sh from the same pinned
+   Codec2 source the firmware uses (meshtastic/ESP32_Codec2 633326c). Generated code. */
+/*CODEC2_JS*/
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const RATE = 8000;            // Codec2 runs at 8 kHz, as on the boards
+const report = {page: 'voice-test 1', browser: navigator.userAgent, secure: window.isSecureContext,
+  getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)};
+let mod = null, ctx = null, stream = null, src = null, proc = null, sink = null;
+let recording = false, chunks = [], capRate = 48000;
+let orig8 = null, origFull = null, coded8 = null, playing = null;
+
+function setState(t, warn) { const s = $('state'); s.textContent = t; s.className = warn ? 'warn' : ''; }
+function showReport() { $('report').textContent = Object.entries(report).map(([k, v]) => k + ': ' + v).join('\n'); }
+showReport();
+
+// Windowed-sinc resampler (good enough for 8 kHz voice in both directions).
+function resample(x, inR, outR) {
+  if (inR === outR) return Float32Array.from(x);
+  const n = Math.floor(x.length * outR / inR), y = new Float32Array(n);
+  const fc = 0.45 * Math.min(inR, outR) / inR;           // cutoff, cycles per input sample
+  const half = Math.ceil(8 / fc);                          // 8 zero crossings each side
+  for (let i = 0; i < n; i++) {
+    const t = i * inR / outR, c = Math.floor(t);
+    let s = 0;
+    for (let k = c - half + 1; k <= c + half; k++) {
+      if (k < 0 || k >= x.length) continue;
+      const d = t - k, a = 2 * Math.PI * fc * d;
+      const h = (d === 0 ? 2 * fc : Math.sin(a) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos(Math.PI * d / half));
+      s += x[k] * h;
+    }
+    y[i] = s;
+  }
+  return y;
+}
+
+function draw(cv, x) {
+  const r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * r; cv.height = H * r;
+  const g = cv.getContext('2d'); g.scale(r, r); g.clearRect(0, 0, W, H);
+  g.strokeStyle = cv.id === 'cvA' ? '#8fd3ff' : '#ff5c8a'; g.lineWidth = 1;
+  if (!x || !x.length) return;
+  g.beginPath();
+  const step = x.length / W;
+  for (let px = 0; px < W; px++) {
+    let lo = 1, hi = -1;
+    const a = Math.floor(px * step), b = Math.min(x.length, Math.floor((px + 1) * step) + 1);
+    for (let i = a; i < b; i++) { if (x[i] < lo) lo = x[i]; if (x[i] > hi) hi = x[i]; }
+    g.moveTo(px + .5, H / 2 - hi * H / 2); g.lineTo(px + .5, H / 2 - lo * H / 2 + 1);
+  }
+  g.stroke();
+}
+function redraw() { draw($('cvA'), orig8); draw($('cvB'), coded8); }
+const ro = new ResizeObserver(redraw); ro.observe($('cvA'));
+
+// Run the 8 kHz recording through Codec2 encode then decode, like `audio loop codec` on a board.
+function code() {
+  if (!orig8 || !mod) return;
+  const bps = +$('rate').value, gain = Math.pow(10, +$('gain').value / 20);
+  const c = mod._c2_create(bps), spf = mod._c2_samples(c), bpf = mod._c2_bytes(c);
+  const pcm = mod._malloc(spf * 2), bits = mod._malloc(bpf);
+  const frames = Math.ceil(orig8.length / spf), out = new Float32Array(frames * spf);
+  const t0 = performance.now();
+  for (let f = 0; f < frames; f++) {
+    let h = new Int16Array(mod.HEAP16.buffer, pcm, spf);
+    for (let i = 0; i < spf; i++) {
+      const v = (orig8[f * spf + i] || 0) * gain * 32767;
+      h[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+    }
+    mod._c2_encode(c, bits, pcm);
+    mod._c2_decode(c, pcm, bits);
+    h = new Int16Array(mod.HEAP16.buffer, pcm, spf);   // memory may have grown
+    for (let i = 0; i < spf; i++) out[f * spf + i] = h[i] / 32768;
+  }
+  const ms = performance.now() - t0;
+  mod._free(pcm); mod._free(bits); mod._c2_destroy(c);
+  coded8 = out;
+  const secs = orig8.length / RATE;
+  // Voice slots: 120 ms slots carry up to 8 frames at 2400 (6 bytes each); the firmware caps a slot at 51 voice bytes.
+  const perSlot = Math.min(8, Math.floor(51 / bpf));
+  $('nFrames').textContent = frames;
+  $('nBytes').textContent = frames * bpf;
+  $('nSlots').textContent = Math.ceil(frames / perSlot);
+  $('nSpeed').textContent = (secs * 1000 / Math.max(ms, 0.1)).toFixed(0) + '×';
+  $('lenA').textContent = secs.toFixed(1) + ' s';
+  $('lenB').textContent = bps + ' bps, ' + bpf + ' bytes per ' + (spf / 8) + ' ms';
+  report.codec = bps + ' bps, ' + frames + ' frames, coded ' + secs.toFixed(1) + ' s in ' + ms.toFixed(0) + ' ms';
+  report.gain = $('gain').value + ' dB';
+  showReport(); redraw();
+}
+
+function stopPlay() { if (playing) { try { playing.stop(); } catch (e) {} playing = null; } $('stop').disabled = true; }
+function play(x, rate) {
+  if (!x || !ctx) return;
+  stopPlay();
+  ctx.resume();
+  const y = rate === ctx.sampleRate ? x : resample(x, rate, ctx.sampleRate);
+  const b = ctx.createBuffer(1, y.length, ctx.sampleRate); b.getChannelData(0).set(y);
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+  s.onended = () => { if (playing === s) stopPlay(); };
+  s.start(); playing = s; $('stop').disabled = false;
+}
+
+async function micOn() {
+  if (!report.getUserMedia) {
+    setState(window.isSecureContext ? 'This browser has no microphone access for pages.' : 'The microphone needs an https page.', true);
+    report.mic = 'not available'; showReport(); return;
+  }
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+    const clean = $('clean').checked;
+    stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1,
+      echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean}});
+  } catch (e) {
+    report.mic = 'refused: ' + e.name; showReport();
+    setState(e.name === 'NotFoundError' ? 'No microphone found.' : 'The microphone is not available here (' + e.name + ').', true);
+    return;
+  }
+  capRate = ctx.sampleRate;
+  src = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  sink = ctx.createGain(); sink.gain.value = 0;
+  proc.onaudioprocess = ev => { if (recording) chunks.push(Float32Array.from(ev.inputBuffer.getChannelData(0))); };
+  src.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
+  const st = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
+  report.mic = 'ok'; report.captureRate = capRate + ' Hz';
+  report.cleanup = 'echo ' + st.echoCancellation + ', noise ' + st.noiseSuppression + ', auto level ' + st.autoGainControl;
+  showReport();
+  $('ptt').textContent = 'Hold to talk';
+  setState('Microphone on. Hold the button and talk.');
+}
+function micOff() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (src) src.disconnect(); if (proc) proc.disconnect();
+  stream = src = proc = null;
+}
+
+function startTalk() {
+  stopPlay(); chunks = []; recording = true;
+  $('ptt').classList.add('live'); $('ptt').textContent = 'Talking…';
+  setState('Recording. Let go to hear it back.');
+}
+function endTalk() {
+  if (!recording) return;
+  recording = false;
+  $('ptt').classList.remove('live'); $('ptt').textContent = 'Hold to talk';
+  let n = 0; chunks.forEach(c => n += c.length);
+  if (n < capRate * 0.3) { setState('Too short. Hold the button while you talk.', true); return; }
+  origFull = new Float32Array(n); let o = 0; chunks.forEach(c => { origFull.set(c, o); o += c.length; });
+  orig8 = resample(origFull, capRate, RATE);
+  let peak = 0; for (const v of orig8) peak = Math.max(peak, Math.abs(v));
+  report.peak = (20 * Math.log10(peak || 1e-6)).toFixed(0) + ' dBFS';
+  code();
+  $('playC').disabled = $('playO').disabled = false;
+  setState(peak < 0.02 ? 'Very quiet: the mic may be muted or blocked. Playing back…' : 'Playing it back through Codec2.', peak < 0.02);
+  play(coded8, RATE);
+}
+
+const ptt = $('ptt');
+ptt.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!mod) return;
+  if (!stream) { micOn(); return; }
+  ptt.setPointerCapture(e.pointerId);
+  startTalk();
+});
+ptt.addEventListener('pointerup', endTalk);
+ptt.addEventListener('pointercancel', endTalk);
+ptt.addEventListener('contextmenu', e => e.preventDefault());
+ptt.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); if (!stream) micOn(); else startTalk(); } });
+ptt.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') endTalk(); });
+
+$('playC').addEventListener('click', () => play(coded8, RATE));
+$('playO').addEventListener('click', () => play(origFull, capRate));
+$('stop').addEventListener('click', stopPlay);
+$('rate').addEventListener('change', () => { code(); if (coded8) play(coded8, RATE); });
+$('gain').addEventListener('input', () => { $('gainV').textContent = $('gain').value + ' dB'; });
+$('gain').addEventListener('change', () => { code(); if (coded8) play(coded8, RATE); });
+$('clean').addEventListener('change', () => { if (stream) { micOff(); micOn(); } });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('report').textContent); $('copied').textContent = 'Copied.'; }
+  catch (e) { $('copied').textContent = 'Copy blocked: press and hold the report to select it.'; }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) endTalk(); });
+
+Codec2Module().then(m => {
+  mod = m;
+  setState('Ready. Tap the button to allow the microphone.');
+  report.codec2 = 'loaded'; showReport();
+}).catch(e => { setState('Codec2 failed to load: ' + e, true); report.codec2 = 'failed: ' + e; showReport(); });
+}
+</script>
+</body>
+</html>
