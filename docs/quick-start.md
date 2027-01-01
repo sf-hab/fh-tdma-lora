@@ -7,10 +7,15 @@ band, which needs no license in the US.
 
 ## 1. What you need
 
-- **Two or more boards** from the list in the [README](../README.md). A Heltec WiFi LoRa
-  32 V3 / V3.2 is the easiest. The setup utility below doesn't flash RAK boards: for those,
-  see [Other boards](boards.md). It flashes the T-Beam Supreme from release setup-0.38.0 on
-  (not yet tried on a Supreme); with an older release, flash the Supreme as in Other boards.
+- **Two or more boards** from the list in the [README](../README.md). Easiest is a board
+  with GPS built in, such as the **LilyGO T-Beam Supreme** or the **LilyGO T-Beam** (915 MHz
+  version): the GPS and its timing pulse are already wired, so there is nothing to solder and
+  every board keeps time on its own. On a classic T-Beam, check which radio it has (SX1276 or
+  SX1262, printed on the radio module), because the setup utility lists the two separately.
+  The Supreme has run on a net; the 915 MHz classic T-Beam hasn't yet, though its 433 MHz
+  twin with the same pins has. A Heltec WiFi LoRa 32 V3 / V3.2 costs less and works too, but
+  has no GPS (see "GPS is optional" below). The setup utility doesn't flash RAK boards: for those, see
+  [Other boards](boards.md).
 - **A 915 MHz antenna on every board, screwed on before the board gets power.** A LoRa
   radio that transmits without an antenna can damage itself.
 - **A USB data cable** for each board (some cables carry power only), and a Windows or
