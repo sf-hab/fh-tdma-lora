@@ -42,9 +42,9 @@ receiver's clock (relative error, sender ahead = positive).
 
 &nbsp;&nbsp;&nbsp;&nbsp;relative error < G/2 + sender's TX latency - (receiver's slot start delay + retune time)
 
-With a TX latency of about 2 ms and a retune well under 1 ms that is about **4 ms**. (On
+With a TX latency of about 2 ms and a retune of about 1.3 ms that is about **3 ms**. (On
 SX1262 boards the retune took 6-10 ms until the radio was kept on its crystal oscillator in
-standby; see the measured results below.) The 6-symbol preamble (6 ms at SF7) gives a little more, but the budget does
+standby; with it, one board measured 1.15-1.3 ms, at most 4.6 ms, over 455 slots.) The 6-symbol preamble (6 ms at SF7) gives a little more, but the budget does
 not count on it.
 
 **Late side** (packet must end before the receiver retunes away):
@@ -165,8 +165,8 @@ What it shows:
   Following time beacons a board is within 0.2-0.5 ms (99%), at most 0.63 ms (W6MRR-2,
   beacons only: 0.37 ms). The PPS figures of about 0.5 ms come when a board switches between
   its own GPS and the net's beacons: beacon time sits about 0.5 ms from GPS time.
-- **The slot start was the problem.** Every slot's retune took 6-10 ms instead of well
-  under 1 ms, longer than the 2.5 ms the guard gives. So transmissions started about 4.4 ms
+- **The slot start was the problem.** Every slot's retune took 6-10 ms instead of about
+  1.3 ms, longer than the 2.5 ms the guard gives. So transmissions started about 4.4 ms
   late, receivers were sometimes still retuning when a packet's preamble began, and the
   longest packets ended as little as 60 us before the slot end. Likely cause, from the radio
   library's code (the 5 ms matches the measured minimum of 6.0 ms): it put
