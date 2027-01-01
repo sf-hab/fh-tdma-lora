@@ -17,7 +17,7 @@ scout                listen on the acquisition channel now for one epoch (17 s) 
                      other nets' time sources and how far their time is from ours
 set call <CALL>      net call sign: seeds the hops, keeps nets apart (same on every node)
 set mycall <CALL>    own call sign, 1-8 characters, unique on the net (needed on ham bands)
-set group <CALL>|off orthogonal nets: shared group call seeds the hops [off]
+set group <CALL>|off orthogonal nets, 33cm only: shared group call seeds the hops [off]
 set netnum <0-9>     orthogonal nets: this net's number in the group [0]
 set netmode <mode>   managed | static [managed]
 set listen <s>       how long to listen for a manager before starting a net [20]
@@ -33,7 +33,8 @@ scan [all|reset]     channel survey: busy channels, other LoRa nets, hop set, bl
 survey on [s] [chan] drive survey: noise on every channel + GPS position as CSV, no TX [5 s]
 survey off           end the drive survey (docs/noise-survey.md)
 set band <band>      915 (Part 15) | 33cm | 70cm (Part 97), reboot to apply [915]
-set power <dBm>      maximum TX power: 2..17 (SX1276/78) or -9..22 (SX1262) [2]
+set power <dBm>      maximum TX power: 2..17 (SX1276/78) or -9..22 (SX1262) [2];
+                     RAK 1 W kit -1..30 at the antenna
 set apc on|off       adaptive TX power, never above set power [on]; full power while any
                      node of the net has not been heard for 60 s (it may have moved away)
 set apcmargin <dB>   adaptive power: margin above sensitivity, 5-40 [15]
@@ -42,7 +43,7 @@ set bw 125|62.5      bandwidth kHz; 62.5 only at sf 5 (about 3 dB more range) [1
 set hop on|off       TDMA + hopping, needs time auto or gps [on]
 set ch <0-126>       fixed channel (hop off, ham bands) and time acquisition channel [63]
 set freq <MHz>|hop   ham bands: TDMA on one channel (the home channel), no hopping [hop]
-set base70 <MHz>     70cm: first of the 10 channels, 420.0-448.2 [433.1]
+set base70 <MHz>     70cm: first of the 10 channels, 420.1-448.1 [433.1]
 set block <MHz>[-<MHz>]    leave a known transmitter's channels out of the hop set
 set unblock <MHz>[-<MHz>]  put them back; set block clear removes all
 set hopadapt on|off  skip channels the survey finds busy [on]
@@ -58,7 +59,7 @@ set monitor on|off   also show @CALL texts addressed to other nodes [off]
 set retries <0-5>    resend an unacknowledged text up to n times [2]
 set voice on|off     PTT sends Codec2 voice [on]
 set codec <rate>     Codec2 2400, 1600 or 1200 [2400]
-audio                mic level, PTT state, audio test status (Heltec V3)
+audio                mic type, level, PTT state, audio test status (Heltec V3, XIAO voice)
 audio loop on|off|ptt  mic to speaker: always, off, or only while PTT is held
 audio loop codec     while PTT is held: mic -> Codec2 -> speaker, no radio
 audio micgain <dB>   mic gain -10..30 dB [12]; aim for speech peaks near -12 dBFS
@@ -66,6 +67,8 @@ audio gain <dB>      output level -40..30 dB [-12]
 audio tone on|off    1 kHz test tone on the audio output
 audio meter on|off   print the mic level twice a second
 audio mic left|right I2S channel for the mic (L/R to GND = left)
+audio mictype inmp441|sph0645  which I2S mic is wired [inmp441]; SPH0645 runs I2S at 32 kHz
+audio sdelay auto|0|1|2  mic data timing [auto]; auto finds a setting that reads the SPH0645 clean
 
 -- GPS and tracking --
 gps                  GPS time, fix, satellites, PPS
@@ -74,13 +77,14 @@ pos                  my position and every position report heard
 set posint <s>       position report at least every s seconds, 10-3600, 0 = off [120]
 set posecho <how>    received reports print as line | csv | off [line]
 set pos <lat> <lon> [alt]  fixed position for a node without GPS; set pos gps to undo
-set gps <rx> [tx] [pps]  GPS pins on the ESP32 (reboot to apply)
+set gps <rx> [tx] [pps]  GPS pins on the board's processor (reboot to apply)
 pinscan              find which GPIO a signal (e.g. GPS TX) is wired to
 
 -- Diagnostics --
 help [group]         command list; help network|radio|messaging|gps|diagnostics for one group
 set                  all current settings
 stats [reset]        per-node packet counts, loss, RSSI, time error; failed retunes; packets by type
+timing [csv|reset]   slot timing: sync error, slot and TX start delay, guard margins, late TX, missed slots (docs/timing.md)
 test on|off          ping in every own slot (hop on) or every interval (hop off)
 range on|off         range test feed for the phone page's Range tab (not saved, off at boot):
                      $RX,<call>,<type>,<rssi>,<snr>,<its dBm>,<channel>  every packet heard

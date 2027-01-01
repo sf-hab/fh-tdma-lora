@@ -422,7 +422,6 @@ static void startListening() {
   setRole(Role::Listen);
 }
 
-// Pick a random free position in the next frame and schedule pkt there.
 // Which free positions a one-shot packet may use.
 enum class FreeUse : uint8_t {
   Any,   // any free position in the next frame
@@ -436,12 +435,21 @@ static bool joinPosOk(int p) {
 }
 static bool dirPosOk(int p) { return !s_freeFrom || p < s_freeFrom || (p - s_freeFrom) % DIR_EVERY == 0; }
 
+// Time mode auto keeps every SYNC_PERIOD-th slot for time sync (radio.cpp): no
+// net packet goes out there.
+static bool syncSlotAt(int64_t t) { return g_settings.timeMode == TimeMode::Auto && t % SYNC_PERIOD == 0; }
+
+// Pick a random free position in the next frame or the one after and schedule
+// pkt there, never on a time sync slot. At N = 16 with one free position left,
+// that position fell on a sync slot in every other frame, the directory went
+// out every other frame into exactly those, and it stopped for good (bench, 14
+// boards, 2026-12-31).
 static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len, FreeUse use = FreeUse::Any) {
   int64_t s = nowSlot();
   if (use == FreeUse::Join && !s_freeFrom) use = FreeUse::Any;  // no hint (older manager, or the net is nearly full)
   portENTER_CRITICAL(&s_mux);
   uint16_t n = s_sch.n;
-  static int freePos[256];
+  static int64_t slots[256];
   int nf = 0;
   int cur = n ? positionLocked(s + 2) : 0;
   for (int p = 1; p < n; p++) {
@@ -449,17 +457,21 @@ static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len, FreeUse use = Fre
     if (use == FreeUse::Join && !joinPosOk(p)) continue;
     if ((use == FreeUse::Dir || use == FreeUse::DirSoon) && !dirPosOk(p)) continue;
     if (use == FreeUse::DirSoon && ((p - cur) % n + n) % n >= 16) continue;
-    freePos[nf++] = p;
+    int64_t t = s + 2 + ((p - cur) % n + n) % n;  // first absolute slot after s+1 with position p
+    if (syncSlotAt(t)) { if (use == FreeUse::DirSoon) continue; t += n; }
+    if (!syncSlotAt(t)) slots[nf++] = t;
   }
   if (!nf && use == FreeUse::Join)  // no tail left: any free position, as before
     for (int p = 1; p < n; p++)
-      if (s_sch.owner[p] == OWNER_FREE) freePos[nf++] = p;
+      if (s_sch.owner[p] == OWNER_FREE) {
+        int64_t t = s + 2 + ((p - cur) % n + n) % n;
+        if (syncSlotAt(t)) t += n;
+        if (!syncSlotAt(t)) slots[nf++] = t;
+      }
   portEXIT_CRITICAL(&s_mux);
   if (!nf || !n) return false;
-  int p = freePos[random(0, nf)];
-  // First absolute slot after s+1 with position p.
+  int64_t target = slots[random(0, nf)];
   portENTER_CRITICAL(&s_mux);
-  int64_t target = s + 2 + ((p - cur) % n + n) % n;
   s_sch.schedSlot = target;
   memcpy(s_sch.sched, pkt, len);
   s_sch.schedLen = (uint8_t)len;

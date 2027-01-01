@@ -18,6 +18,7 @@
 #include "timebase.h"
 #include "timesrc.h"
 #include "links.h"
+#include "timing.h"
 #include <stdarg.h>
 
 namespace terminal {
@@ -91,7 +92,7 @@ static const char* const HELP_NET =
     "  scout                listen on the acquisition channel now for other nets (17 s)\r\n"
     "  set call <CALL>      net call sign (all nodes in a net must match)\r\n"
     "  set mycall <CALL>    this node's own call sign, 1-8 chars, e.g. KD2ABC-7 (unique)\r\n"
-    "  set group <CALL>|off orthogonal nets: shared group call seeds the hops (off = independent)\r\n"
+    "  set group <CALL>|off orthogonal nets (33cm only): shared group call seeds the hops\r\n"
     "  set netnum <0-9>     orthogonal nets: this net's number in the group (each net its own)\r\n"
     "  set netmode <mode>   managed (net manager assigns slots) | static (slot = id)\r\n"
     "  set listen <s>       seconds to listen for a manager before starting a net\r\n"
@@ -136,6 +137,8 @@ static const char* const HELP_MSG =
     "  audio tone on|off    1 kHz test tone on the audio output\r\n"
     "  audio meter on|off   print the mic level twice a second\r\n"
     "  audio mic left|right I2S channel for the mic (L/R pin to GND = left)\r\n"
+    "  audio mictype inmp441|sph0645  which I2S mic is wired (saved)\r\n"
+    "  audio sdelay auto|0|1|2  mic data timing; auto finds it (SPH0645, saved)\r\n"
     "  audio gain <dB>      output level for tone and loopback, -40 to 30 (saved)\r\n"
     "  audio micgain <dB>   mic gain before Codec2, -10 to 30 (saved, default 12)\r\n";
 static const char* const HELP_GPS =
@@ -152,6 +155,7 @@ static const char* const HELP_DIAG =
     "-- Diagnostics --\r\n"
     "  set                  show all settings\r\n"
     "  stats [reset]        per-node packet counts, loss, RSSI, time error\r\n"
+    "  timing [csv|reset]   slot timing: sync error, late TX, missed slots, guard use\r\n"
     "  test on|off          test mode: send a ping every interval, log what is heard\r\n"
     "  set interval <ms>    test ping interval when hop is off (200-60000)\r\n"
     "  range on|off         range test feed for the phone page: $RX/$BY/$FR lines (not saved)\r\n"
@@ -214,7 +218,7 @@ static void showSettings() {
   Term.printf("  call      %s\r\n", g_settings.call);
   if (g_settings.hopGroup[0])
     Term.printf("  group     %s, netnum %u (orthogonal%s)\r\n", g_settings.hopGroup, g_settings.netNum,
-                  g_settings.band == Band::Ham70 ? "; ignored on 70cm" : "");
+                  g_settings.band == Band::Ham70 ? "; ignored on 70cm" : g_settings.band == Band::Ham33 ? "" : "; ignored on 915");
   else
     Term.print("  group     off (independent hopping from the net call)\r\n");
   Term.printf("  mycall    %s\r\n", g_settings.name);
@@ -338,6 +342,10 @@ static void cmdSet(char* key, char* val, bool extra) {
         Term.print("group call must be 1-10 characters, or off\r\n");
         return;
       }
+      if (g_settings.band == Band::Ism915) {
+        Term.print("915 (Part 15.247(h)): no orthogonal nets, separate nets may not coordinate hops. Use band 33cm\r\n");
+        return;
+      }
       for (char* p = val; *p; p++) *p = toupper(*p);
       strlcpy(g_settings.hopGroup, val, sizeof(g_settings.hopGroup));
     }
@@ -345,6 +353,7 @@ static void cmdSet(char* key, char* val, bool extra) {
     rejoin = true;
     if (!g_settings.hopGroup[0]) Term.printf("Independent hopping from the net call %s\r\n", g_settings.call);
     else if (g_settings.band == Band::Ham70) Term.print("70cm has only 10 channels: group is saved but ignored there\r\n");
+    else if (g_settings.band != Band::Ham33) Term.print("group is saved but used only on 33cm\r\n");
     else Term.printf("Orthogonal: hops from group %s, net number %u (every node of this net needs the same group and netnum)\r\n",
                        g_settings.hopGroup, g_settings.netNum);
   } else if (!strcasecmp(key, "netnum")) {
@@ -621,8 +630,8 @@ static void cmdSet(char* key, char* val, bool extra) {
   } else if (!strcasecmp(key, "base70")) {
     float mhz = atof(val);
     uint32_t khz = (uint32_t)(mhz * 1000.0f + 0.5f);
-    if (khz < 420000 || khz > 448200) {
-      Term.print("base70 must be 420.0-448.2 MHz (10 channels 200 kHz apart must fit in 420-450)\r\n");
+    if (khz < BASE70_MIN_KHZ || khz > BASE70_MAX_KHZ) {
+      Term.print("base70 must be 420.1-448.1 MHz (all 10 channels, 125 kHz wide, inside 420-450)\r\n");
       return;
     }
     g_settings.base70kHz = khz;
@@ -813,11 +822,27 @@ static void cmdAudio(const char* what, const char* val, bool extra) {
       settingsSave();
       Term.printf("Mic gain %ld dB (saved).\r\n", db);
     }
+  } else if (!strcasecmp(what, "mictype") && val && (!strcasecmp(val, "inmp441") || !strcasecmp(val, "sph0645"))) {
+    uint8_t t = !strcasecmp(val, "sph0645") ? audio::MIC_SPH0645 : audio::MIC_INMP441;
+    audio::setMicType(t);
+    g_settings.micType = t;
+    settingsSave();
+    Term.printf("Mic type %s (saved). I2S runs at %s kHz.\r\n", audio::micTypeName(t), t == audio::MIC_SPH0645 ? "32" : "8");
+  } else if (!strcasecmp(what, "sdelay") && val) {
+    long d = -1;
+    if (strcasecmp(val, "auto") && !parseNum(val, 0, 2, d)) {
+      Term.print("sdelay must be auto, 0, 1 or 2\r\n");
+    } else {
+      audio::setSdDelayMode((int)d);
+      g_settings.micSdDelay = (int8_t)d;
+      settingsSave();
+      Term.printf("Mic SD delay %s (saved). Check 'mic data' in 'audio'.\r\n", val);
+    }
   } else if (!strcasecmp(what, "mic") && val && (!strcasecmp(val, "left") || !strcasecmp(val, "right"))) {
     bool ok = audio::setMicRight(!strcasecmp(val, "right"));
     Term.printf(ok ? "Mic reads the %s channel.\r\n" : "Mic restart failed (%s).\r\n", val);
   } else {
-    Term.print("usage: audio | audio loop on|off|ptt|codec | audio micgain <dB> | audio tone on|off | audio meter on|off | audio mic left|right | audio gain <-40..30>\r\n");
+    Term.print("usage: audio | audio loop on|off|ptt|codec | audio micgain <dB> | audio tone on|off | audio meter on|off | audio mic left|right | audio mictype inmp441|sph0645 | audio sdelay auto|0|1|2 | audio gain <-40..30>\r\n");
   }
 }
 
@@ -1030,6 +1055,17 @@ static void runCommand(char* line) {
       Term.print("Stats cleared.\r\n");
     } else {
       app::printStats(Term);
+    }
+  } else if (!strcasecmp(cmd, "timing")) {
+    if (a1 && !strcasecmp(a1, "reset")) {
+      timing::reset();
+      Term.print("Timing statistics cleared.\r\n");
+    } else if (a1 && !strcasecmp(a1, "csv")) {
+      timing::printCsv(Term);
+    } else if (a1) {
+      Term.print("usage: timing [csv|reset]\r\n");
+    } else {
+      timing::print(Term);
     }
   } else if (!strcasecmp(cmd, "audio")) {
     cmdAudio(a1, a2, a3 != nullptr);

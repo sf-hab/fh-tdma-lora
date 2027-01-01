@@ -30,11 +30,12 @@
 #define PIN_VEXT       36           // LOW powers the OLED
 // External pins follow Heltec's V3 guide: GPIO 1, 2, 4, 5, 6, 7, 19, 20, 47, 48.
 // GPIO26 and 33-38 are flash/SubSPI, 43/44 are USB serial, 46 is a strapping pin.
-// Audio: INMP441 mic VDD 3V3, GND, L/R -> GND (left channel).
+// Audio: INMP441 mic VDD 3V3, GND, L/R -> GND (left channel). An SPH0645 uses the same
+// pins (BCLK, LRCL, DOUT; SEL -> GND) with `audio mictype sph0645`.
 #define HAS_AUDIO      1
-#define PIN_MIC_SCK    4            // INMP441 SCK (I2S bit clock)
-#define PIN_MIC_WS     5            // INMP441 WS (word select)
-#define PIN_MIC_SD     2            // INMP441 SD (data out of the mic)
+#define PIN_MIC_SCK    4            // INMP441 SCK / SPH0645 BCLK (I2S bit clock)
+#define PIN_MIC_WS     5            // INMP441 WS / SPH0645 LRCL (word select)
+#define PIN_MIC_SD     2            // INMP441 SD / SPH0645 DOUT (data out of the mic)
 // Audio out: MAX98357A I2S amp sharing the mic's clocks (BCLK = GPIO4, LRC = GPIO5,
 // DIN = PIN_AUDIO_OUT). Set AUDIO_OUT_I2S to 0 for sigma-delta on PIN_AUDIO_OUT into an RC filter.
 #define AUDIO_OUT_I2S  1
@@ -138,7 +139,8 @@
 #define PIN_GPS_PPS    1
 #ifdef XIAO_VOICE
 // Voice build (env xiao_s3_wio_voice): the last five free pads go to audio, so
-// no OLED and no slot debug output. INMP441 mic VDD 3V3, GND, L/R -> GND.
+// no OLED and no slot debug output. INMP441 mic VDD 3V3, GND, L/R -> GND, or an SPH0645
+// on the same pads (SEL -> GND) with `audio mictype sph0645`.
 // MAX98357A amp VIN 5V (or 3V3), GND, BCLK/LRC shared with the mic's clocks.
 #define PIN_SLOT_DEBUG -1
 #define PIN_OLED_SDA   -1
@@ -303,6 +305,10 @@
 // Stays inside 433-435 MHz, clear of the 432-433 weak-signal and 435-438 satellite segments.
 #define CH70_BASE_MHZ  433.1f
 #define CH70_COUNT     10
+// `set base70` range: the first channel's centre, so that all 10 channels (125 kHz wide) stay
+// inside 420-450 MHz with room for the signal's skirts.
+#define BASE70_MIN_KHZ 420100
+#define BASE70_MAX_KHZ 448100
 
 // ---- TDMA timing (design doc defaults) ----
 #define SLOT_US        120000       // T: slot time; fits a 57-byte packet (Codec2 2400 voice)
@@ -323,6 +329,6 @@
 #define PKT_PAYLOAD_MAX 51
 #define PKT_MAX_LEN    (PKT_HEADER_LEN + PKT_PAYLOAD_MAX)   // 57 bytes
 
-#define FW_VERSION     "0.38.0"
+#define FW_VERSION     "0.38.11"
 // The phone terminal page, printed at boot and under `help`.
 #define PHONE_URL      "https://sf-hab.github.io/fhtdma-web/"

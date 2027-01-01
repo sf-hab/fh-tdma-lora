@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "timebase.h"
 #include "timesrc.h"
+#include "timing.h"
 #include <RadioLib.h>
 #include <SPI.h>
 #include "plat.h"
@@ -32,9 +33,11 @@ namespace radio {
 #if PLAT_NRF52
 // The radio's own SPI block (SPIM2) on the board's LoRa pins.
 static SPIClass s_spi(NRF_SPIM2, PIN_LORA_MISO, PIN_LORA_SCK, PIN_LORA_MOSI);
-static SX1262 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY, s_spi);
+static Module* const s_mod = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY, s_spi);
+static SX1262 s_radio = s_mod;
 #elif defined(RADIO_SX1262)
-static SX1262 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY);
+static Module* const s_mod = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY);
+static SX1262 s_radio = s_mod;
 #else
 static SX1276 s_radio = new Module(PIN_LORA_CS, PIN_LORA_DIO0, PIN_LORA_RST, PIN_LORA_DIO1);
 #endif
@@ -88,6 +91,7 @@ enum class State { Idle, Rx, Tx };
 static State s_state = State::Idle;
 static int64_t s_txStampLocal = 0;
 static uint8_t s_txLen = 0;
+static int64_t s_txSlot = -1;  // slot of the transmission on the air (-1 = not slotted)
 
 // Power settings are at the antenna socket; the radio chip is set lower by an
 // external amplifier's gain (RAK 1 W kit, config.h).
@@ -277,6 +281,7 @@ static void startTx(TxItem& it) {
   }
   s_txStampLocal = now;
   s_txLen = it.len;
+  s_txSlot = -1;  // runSlotted sets the slot after this returns
   int st = s_radio.startTransmit(it.buf, it.len);
   if (st == RADIOLIB_ERR_NONE) {
     s_state = State::Tx;
@@ -317,6 +322,9 @@ static void handleIrq() {
     // Self-calibrate: how much longer than the computed airtime did it take
     // from stamping to TX done? Covers SPI, mode switching and PA ramp.
     int32_t measured = (int32_t)(t - s_txStampLocal - airtimeUs(s_txLen));
+    timing::add(timing::TxLatency, measured);
+    if (s_txSlot >= 0) timing::margin(timing::TxTail, (int32_t)((s_txSlot + 1) * SLOT_US - timebase::toNetwork(t)));
+    s_txSlot = -1;
     if (measured > -2000 && measured < 20000) {
       if (!s_haveLatency) {
         s_txLatencyUs = measured;
@@ -343,6 +351,16 @@ static void handleIrq() {
       s_counters.rxOk++;
       if (len >= 2 && it.buf[1] != netTag()) s_svForeign = true;
       else s_svExclude = true;
+      // Slot timing (timing.h): where in our slot a packet from our net was on the air.
+      // Its start is estimated from the RX-done time and the computed airtime.
+      if (s_hopping && !s_scouting && s_curSlot >= 0 && len >= PKT_HEADER_LEN && it.buf[1] == netTag()) {
+        int64_t endNet = timebase::toNetwork(t);
+        int64_t ss = s_curSlot * SLOT_US;
+        int64_t startNet = endNet - (int64_t)airtimeUs(len);
+        timing::add(timing::RxArrival, (int32_t)(startNet - ss - GUARD_US / 2));
+        timing::margin(timing::RxLead, (int32_t)(startNet - ss));
+        timing::margin(timing::RxTail, (int32_t)(ss + SLOT_US - endNet));
+      }
       xQueueSend(s_rxQueue, &it, 0);
     } else {
       s_counters.rxCrc++;
@@ -401,9 +419,17 @@ static bool lightSleepOk() {
   return !voice::floorBusy() && !voice::transmitting();
 }
 
+// Longest the radio task sleeps in one go. The slotted loop works out its wake-up
+// time in network time; if the main loop resets or steps the clock in between
+// (timesrc.cpp: handover to GPS time), that target can be hours or years away on
+// the new time scale, and the task would sleep until the watchdog fires (15 s).
+// Waking after two slots at most lets the loop start again on the new time.
+static const int64_t MAX_WAIT_US = 2 * SLOT_US;
+
 // Wait until the radio interrupts or the local clock reaches untilLocal.
 static void waitUntil(int64_t untilLocal) {
   int64_t left = untilLocal - timebase::localUs();
+  if (left > MAX_WAIT_US) left = MAX_WAIT_US;
   if (left > 2500) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS((left - 1500) / 1000));
     return;
@@ -499,12 +525,26 @@ static void runSlotted() {
       return;
     }
     surveyCommit();  // the slot that just ended
+    // Slot timing (timing.h): how late this slot was started, and slots never started
+    // (the task came back more than one slot later). A clock step isn't a missed slot.
+    {
+      static uint32_t lastSteps = 0;
+      uint32_t steps = timebase::stepCount();
+      if (s_hopping) {
+        timing::add(timing::SlotWake, (int32_t)(now - slotStart));
+        if (slot > s_curSlot + 1 && slot - s_curSlot < 1000 && steps == lastSteps)
+          timing::count(timing::SkippedSlots, (uint32_t)(slot - s_curSlot - 1));
+      }
+      lastSteps = steps;
+    }
     s_hopping = true;
     s_curSlot = slot;
     if (PIN_SLOT_DEBUG >= 0) digitalWrite(PIN_SLOT_DEBUG, HIGH);
     int64_t pulseStart = esp_timer_get_time();
     if (s_state == State::Tx) {  // previous TX ran past the slot end
       s_counters.txOverrun++;
+      if (s_txSlot >= 0) timing::margin(timing::TxTail, (int32_t)((s_txSlot + 1) * SLOT_US - now));  // at least this far over
+      s_txSlot = -1;
       LED_SET(LED_OFF);
       s_radio.standby();  // stop it cleanly before retuning
       s_state = State::Idle;
@@ -524,6 +564,7 @@ static void runSlotted() {
     if (fixed) hopCh = net::slotChannel(slot, syncSlot);
     bool tuned = tune(hopCh);
     startRx();
+    timing::add(timing::Retune, (int32_t)(esp_timer_get_time() - pulseStart));
     s_svCh = hopCh;
     while (esp_timer_get_time() - pulseStart < 100) {}  // at least 100 us wide, easy to catch
     if (PIN_SLOT_DEBUG >= 0) digitalWrite(PIN_SLOT_DEBUG, LOW);
@@ -624,7 +665,11 @@ static void runSlotted() {
       if (n && ((slot - (p < 0 ? 0 : p)) / n) % 8 == 0) keep = true;
       if (voice::floorBusy() || voice::transmitting()) keep = true;
       if (!keep) {
+#ifdef RADIO_SX1262
+        s_radio.standby(RADIOLIB_SX126X_STANDBY_RC, true);  // TCXO off while asleep (power save)
+#else
         s_radio.standby();
+#endif
         s_state = State::Idle;
         s_counters.slotsAsleep++;
         s_asleepSlot = slot;
@@ -653,7 +698,9 @@ static void runSlotted() {
     int64_t latest = slotStart + SLOT_US - GUARD_US / 2 - airtimeUs(pending.len) - s_txLatencyUs;
     if (now <= latest) {
       if (pendingBeacon && net::beaconAnnouncesId(pending.buf, pending.len)) s_mgrIdAnnounced = true;
+      timing::add(timing::TxStart, (int32_t)(now - txAtNet));
       startTx(pending);
+      if (s_state == State::Tx) s_txSlot = slot;
       if (pendingOwn) s_lastOwnTxSlot = slot;
     } else {
       s_counters.txLate++;
@@ -676,6 +723,7 @@ static void runSlotted() {
   }
   if (s_asleepSlot == slot && s_state == State::Idle && !havePending && lightSleepOk()) {
     int64_t left = nextNet - timebase::nowUs();
+    if (left > MAX_WAIT_US) left = MAX_WAIT_US;  // clock stepped since nextNet was worked out
     if (left >= LS_MIN_US) {
 #if PLAT_ESP32
       int64_t t0 = esp_timer_get_time();
@@ -901,7 +949,7 @@ static bool runHold() {
 }
 
 static void radioTask(void*) {
-  esp_task_wdt_add(nullptr);  // reset below every pass; the longest wait is one slot
+  esp_task_wdt_add(nullptr);  // reset below every pass; the longest wait is two slots (MAX_WAIT_US)
   for (;;) {
     esp_task_wdt_reset();
     handleIrq();
@@ -947,9 +995,32 @@ static void boardRf() {
 #endif
 }
 
+#ifdef RADIO_SX1262
+// Standby on the crystal oscillator, or back on the RC oscillator. Only once begin()
+// or beginFSK() has set up the TCXO: both reset the chip and go to standby first, and
+// STDBY_XOSC fails there (the TCXO isn't powered yet), so the radio isn't found
+// (code -707). RadioLib sets the RX/TX fallback mode (the mode the chip drops to after
+// a packet) only inside begin(), so set it here too: after a transmission on STDBY_RC
+// the TCXO would go off and the next receive would wait its start-up time again.
+static void xoscStandby(bool on) {
+  s_radio.standbyXOSC = on;
+  uint8_t mode = on ? RADIOLIB_SX126X_RX_TX_FALLBACK_MODE_STDBY_XOSC : RADIOLIB_SX126X_RX_TX_FALLBACK_MODE_STDBY_RC;
+  s_mod->SPIwriteStream(RADIOLIB_SX126X_CMD_SET_RX_TX_FALLBACK_MODE, &mode, 1);
+}
+#endif
+
 static int configLoRa(bool boot) {
   s_radioPower = -100;
 #ifdef RADIO_SX1262
+  // Standby on the crystal oscillator (STDBY_XOSC), not the RC oscillator. RadioLib
+  // goes to standby at the start of every startReceive(); from STDBY_RC the SX126x
+  // switches its TCXO off and on again and waits the TCXO start-up time (RadioLib's
+  // 5 ms) before it listens. Measured in a 24 h timing run on 0.38.4: every slot's
+  // retune took 6.0-10.4 ms, so receivers were deaf past the guard time and every
+  // transmission started ~4.4 ms late (docs/timing.md). TX doesn't go through
+  // standby, which is why it was fast. Costs well under 1 mA; power save still
+  // sleeps on the RC oscillator. Turned on after begin() (xoscStandby()), off for it.
+  s_radio.standbyXOSC = false;
   // Sync word 0x12 maps to 0x1424 on the SX126x, which talks to SX127x private networks.
   int st = s_radio.begin(channelMHz(g_settings.channel), loraBwKHz(), g_settings.sf, LORA_CR, LORA_SYNC_WORD,
                          chipDbm(s_powerNow ? s_powerNow : g_settings.powerDbm), LORA_PREAMBLE, s_tcxoV);
@@ -970,6 +1041,7 @@ static int configLoRa(bool boot) {
   }
   boardRf();
 #ifdef RADIO_SX1262
+  xoscStandby(true);
   s_radio.setCRC(2);
   s_radio.setDio1Action(onRadioIrq);  // DIO1 signals both TX done and RX done
 #else
@@ -989,6 +1061,7 @@ static void sendRfId() {
   snprintf(text, sizeof(text), "DE %s", g_settings.name);
   LED_SET(LED_ON);
 #ifdef RADIO_SX1262
+  s_radio.standbyXOSC = false;  // beginFSK() resets the chip: see xoscStandby()
   int st = s_radio.beginFSK(f, 4.8, 5.0, 156.2, chipDbm(g_settings.powerDbm), 16, s_tcxoV);
 #else
   int st = s_radio.beginFSK(f, 4.8, 5.0, 125.0, chipDbm(g_settings.powerDbm), 16, false);

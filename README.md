@@ -1,13 +1,31 @@
+<!-- project header: keep the same in fh-tdma-lora, fhtdma-install, fhtdma-pi and fhtdma-web -->
+<img src="docs/logo.svg" width="48" height="48" alt="FH-TDMA LoRa logo">
+
+**FH-TDMA LoRa**: frequency-hopping LoRa networking, licence-free or amateur.
+This repository is the node firmware.
+
+| I want to... | Go to |
+|---|---|
+| install a node | [Setup utility](https://github.com/sf-hab/fhtdma-install/releases/latest) (Windows, Linux) |
+| use my radio | [Phone terminal](https://sf-hab.github.io/fhtdma-web/) (browser, USB or Bluetooth) |
+| build or develop | [Firmware](https://github.com/sf-hab/fh-tdma-lora) and hardware documentation |
+| connect networks | [Raspberry Pi bridge](https://github.com/sf-hab/fhtdma-pi) |
+
+To send a first message you don't need to clone anything: flash two boards with the setup
+utility, then open the phone terminal.
+
+---
+
 # FH-TDMA LoRa node firmware
 
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
 or the 33 cm and 70 cm amateur bands under Part 97. Time comes from GPS (PPS) where a
 node has it, and otherwise from a node the net chooses as its time source. Current
-version: **0.38.0**.
+version: **0.38.7**.
 
 | Board | Radio | PlatformIO env |
 |-------|-------|----------------|
-| Heltec WiFi LoRa 32 V3 / V3.2 (ESP32-S3) | SX1262 | `heltec_v3` (default; only board with audio/voice) |
+| Heltec WiFi LoRa 32 V3 / V3.2 (ESP32-S3) | SX1262 | `heltec_v3` (default; voice with a mic, amp and PTT wired) |
 | LilyGO T3 LoRa32 V2.1_1.6 | SX1276 | `lora32_v21` |
 | LilyGO T-Beam v1.0/1.1/1.2 (built-in GPS) | SX1276 or SX1262 | `tbeam`, `tbeam_sx1262` (433 MHz: `tbeam_433`, `tbeam_sx1262_433`) |
 | LilyGO T-Beam Supreme (ESP32-S3, built-in GPS) | SX1262 | `tbeam_supreme` |
@@ -18,11 +36,14 @@ version: **0.38.0**.
 | RAK 1 W kit: RAK3401 (nRF52840) + RAK13302 amplifier, up to 30 dBm | SX1262 | `rak3401_1w` |
 
 All boards use the same packet format and settings, so they can share a net (on the same
-band). Hardware testing so far is on the bench, on Heltec V3.2 boards and one XIAO ESP32-S3 +
-Wio-SX1262 (up to 9 boards): static and managed slots, time with and without GPS
-(nets that split find each other and join), CW/RTTY station ID, a Pi bridge, and voice
-(Codec2 2400 bit/s is good with good audio hardware and the levels set right; see Getting
-good voice in docs/using-the-net.md). A T-Beam Supreme has joined a bench net (PPS not yet checked). The other boards' builds are compile-checked only.
+band). Run on hardware so far: Heltec V3.2, XIAO ESP32-S3 + Wio-SX1262, T-Beam Supreme and
+RAK4631 boards on one 915 MHz net (up to 12 boards), and four 433 MHz T-Beams (`tbeam_433`) on
+a 70cm net, joined to the 915 net by a Pi bridge. Tested: static and managed slots, time with
+and without GPS (nets that split find each other and join), drive tests with a board in a car,
+CW/RTTY station ID, the Pi bridge, and voice (Codec2 2400 bit/s is good with good audio
+hardware and the levels set right; see Getting good voice in docs/using-the-net.md). The other
+builds (`lora32_v21`, `tbeam`, `tbeam_sx1262`, `tbeam_sx1262_433`, `e22_400m_esp32`,
+`heltec_v2`, `rak3401_1w`) are compile-checked only.
 Design doc: https://claude.ai/artifact/E8x5DL42hH3cXBXfDEWVhU
 
 **Phone page:** https://sf-hab.github.io/fhtdma-web/ runs a node from a phone over USB or
@@ -39,13 +60,15 @@ Bluetooth, and can be installed to the home screen (docs/phone.md).
 | [Quick start](docs/quick-start.md) | New here? Boards in hand to a working net with texts going through, one page |
 | [Setup utility](docs/setup-utility.md) | Windows and Linux: flash a board and set its net, call sign, band and GPS pins in one window |
 | [Linux and Raspberry Pi](docs/linux.md) | The `dialout` group, `send_all.sh`, `log_all.sh`, `boards.sh`, `upload_all.sh`, with the Pi bridge |
-| [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 audio and PTT (with the V2 pin-card labels), E22 module, slot pulse |
+| [Wiring](docs/wiring.md) | Every board: GPS and PPS, Heltec V3 and XIAO audio and PTT (with the V2 pin-card labels), E22 module, RAK slots, slot pulse |
 | [Using the net](docs/using-the-net.md) | Voice, position reports, texts, busy channels and blocks, fixed-frequency nets, adaptive power, spreading factor and bandwidth, power save |
 | [Other boards](docs/boards.md) | LilyGO T-Beam and T-Beam Supreme, Seeed XIAO ESP32-S3, Ebyte E22-400M22S, RAK WisBlock |
+| [Rules for using the radios](docs/regulatory.md) | FCC Part 15 and Part 97: power, station ID, band edges, emissions, equipment, who may use a net, what hasn't been measured |
 | [Amateur bands (Part 97)](docs/part97.md) | 33 cm and 70 cm, station ID, orthogonal nets, capacity |
 | [Noise survey](docs/noise-survey.md) | Wardriving: map where the band is noisy, real signals or receiver overload |
 | [Terminal commands](docs/commands.md) | Every command, grouped |
 | [Time, GPS and a bench test](docs/time-and-gps.md) | How nodes agree on time with or without GPS, a bench test, GPS noise that prevents a fix |
+| [Slot timing](docs/timing.md) | The timing budget of a slot, what `timing` measures, and how to run and report a 24-hour or 72-hour timing test |
 | [Phone terminal](docs/phone.md) | Run a node from a phone over USB or Bluetooth (Android Chrome; iPhone with Bluefy): buttons, node list, map, texts, saved log |
 | [Firmware update over Bluetooth](docs/firmware-update.md) | New firmware from the phone page, no cable: signed files, board type check, goes back by itself if the new firmware fails |
 | [Pi bridge](https://github.com/sf-hab/fhtdma-pi) (separate repo) | Raspberry Pi at a high site joining nets: `@CALL` and `@ALL` across nets, Pi-to-Pi over Ethernet, link page in a browser |
@@ -79,7 +102,9 @@ for people who know the commands.
    [Time, GPS](docs/time-and-gps.md)). Then `text` sends messages, `pos` shows positions,
    `links` shows who hears whom, `scan` shows busy channels.
 5. **Optional per node:** `set pos <lat> <lon>` (no GPS), `set powersave on` (trackers),
-   `set voice off` (no audio hardware).
+   `set voice off` (no audio hardware), `set portable on` (a board that will travel in a car
+   or with a hiker: it never runs the home net, see
+   [Portable boards](docs/using-the-net.md#portable-boards-set-portable-on)).
 
 An example `net.txt` for `send_all.bat -File` (one command per line, `#` starts a comment):
 
@@ -156,8 +181,11 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
 - **Link reports:** every node reports what it hears from each other node (share of
   packets, RSSI, SNR) about once a minute; `links` shows the whole net as a matrix, and a Pi
   bridge shows it as a web page.
-- **Power:** adaptive TX power (just enough for the farthest node), an optional faster
-  spreading factor for close nets (`set sf`), and `set powersave` for trackers.
+- **Power:** adaptive TX power (just enough for the farthest node; time and manager beacons
+  always at `set power`, so a board that went out of range can find the net again), an
+  optional faster spreading factor for close nets (`set sf`), and `set powersave` for trackers.
+- **Firmware updates over Bluetooth:** signed update files sent from the phone page, with
+  a board type check and automatic rollback ([docs/firmware-update.md](docs/firmware-update.md)).
 
 ### How a net forms (managed mode)
 
@@ -173,7 +201,8 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
    announced 3 frames ahead.
 5. Idle members send a small keepalive every 10 frames, and one right after a scout. A
    node silent for 45 frames (and at least 60 s) loses its slot.
-6. The manager names the 3 longest-joined nodes as **deputies**. If beacons stop,
+6. The manager names the 3 longest-joined nodes as **deputies** (never a board with
+   `set portable on`). If beacons stop,
    deputy 1 takes over after 3 frames (deputy 2 after 6, deputy 3 after 9) with the
    same slot map, so nobody has to rejoin.
 7. If two managers hear each other, the one with the **bigger net** keeps the role (the
@@ -182,7 +211,8 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
    as it hears a bigger net on the same time. So that they do hear each other, a manager skips about 1 beacon
    in 8 to listen and repeats its beacon in its own slot every 2nd frame. A deputy that
    took over only because it lost the manager for a moment hands the net back and stays
-   a member.
+   a member. A portable board that is running the net hands it to a home deputy, and a
+   home manager always wins over a portable one.
 8. **Call signs:** `set mycall` (up to 8 characters, default N-XXXX; `set name` still
    works). The manager refuses a duplicate and sends the directory in free slots. Messages show the sender's call sign,
    and `who` lists the net.
@@ -250,10 +280,13 @@ On Linux: `./send_all.sh <command>` (`-p /dev/ttyUSB0,/dev/ttyUSB2` for the port
 a file), see [Linux](docs/linux.md).
 
 **Log every board (Windows):** `.\log_all.bat` records every board's terminal, with
-timestamps, to `logs\<date_time>\` (one `COMx.log` per board plus `all.log` with all boards
+timestamps, to `logs\<date_time>\` (one `port-COMx.log` per board plus `all.log` with all boards
 in time order) and asks each board for `who` and `status` every 5 minutes
 (`-EveryMin 2` to change it, `0` never). Lines starting with `*` or `!` also show on screen.
-Close PuTTY first. Ctrl+C stops it; send the folder when reporting a bench problem.
+A board that reboots, loses power or is plugged in later is picked up again (on the same
+`port-COMx.log`). `-TimingMin 10` adds `timing csv` every 10 minutes for a timing run
+([Slot timing](docs/timing.md)). Close PuTTY first. Ctrl+C stops it; send the folder when
+reporting a bench problem.
 On Linux: `./log_all.sh` (one file per USB socket; keeps logging through power cuts), see
 [Linux](docs/linux.md).
 
@@ -270,21 +303,27 @@ On Windows the boards need the CP210x USB driver.
 
 ```
 docs/              user documentation (wiring, using the net, boards, Part 97, commands, ...)
-web/phone.html     phone terminal page (WebUSB / Web Serial), see docs/phone.md
+web/phone.html     phone terminal page (WebUSB / Web Serial / Web Bluetooth), see docs/phone.md;
+                   manifest.webmanifest, sw.js and icons make it installable and work offline
+web/update-key.html  make a firmware update signing key in the browser
+tools/fhupdate.py  make, check and sign firmware update files (.fhu)
+variants/, boards/ RAK4631 board definition for PlatformIO
 pi/README.md       pointer: the Pi bridge software is in github.com/sf-hab/fhtdma-pi
 include/config.h   pins, radio parameters, channel plan
 src/main.cpp       setup and main loop
 src/settings.*     config saved in flash (NVS), net tag
 src/timebase.*     network time: clock discipline from GPS PPS or time beacons
 src/timesrc.*      time mode auto: which node is the time source
-src/gps.*          NMEA parsing, PPS interrupt, gps command
+src/gps.*          NMEA parsing, PPS interrupt, gps and gps trace commands
+src/nmeaburst.h    which PPS edge an NMEA burst belongs to
 src/radio.*        radio task: TDMA slot scheduler, retune, TX queue, RX timestamps
 src/hopseq.*       call-sign hop sequence (SHA-256 key, SipHash, Fisher-Yates)
 src/packet.*       packet header encode/decode
 src/app.*          text, test mode, beacons, per-node stats
 src/terminal.*     serial terminal
 src/display.*      OLED status screen
-src/audio.*        INMP441 I2S mic, MAX98357A I2S out (or sigma-delta), PTT, audio tests
+src/audio.*        INMP441 or SPH0645 I2S mic, MAX98357A I2S out (or sigma-delta), PTT, audio tests
+src/resample.h     32 kHz <-> 8 kHz filter for the SPH0645 bus
 src/voice.*        Codec2 push-to-talk: encode, floor control, jitter buffer, decode
 src/net.*          net manager: listen, join, slot map, N growth, call signs, failover
 src/pmu.*          T-Beam / T-Beam Supreme power chip (AXP192/AXP2101): powers the radio and GPS
@@ -293,24 +332,59 @@ src/apc.*          adaptive TX power: path loss per node, power for the farthest
 src/msg.*          text acknowledgements, retries, duplicate filter, @CALL addressing, long texts
 src/links.*        link reports and the links matrix (PKT_LINKS)
 src/bridge.*       bridge mode: $FHB lines to a Pi over USB serial (bridgeframe.h: checksum)
+src/ble.cpp, bleterm.h  Bluetooth LE terminal (Nordic UART Service); ble_nrf52.cpp on RAK
+src/update.*, fwfile.*  firmware update over Bluetooth: transfer, signature check, rollback
+src/rangelog.*     range test feed for the phone page ($RX/$BY/$FR)
+src/survey.*       channel survey and drive survey
+src/plat_nrf52.cpp, prefs_nrf52.cpp, update_nrf52.cpp  nRF52840 (RAK) platform code
 src/ppspair.h      PPS edge / NMEA second pairing over a run of edges
 test/host/         host test for the hop sequence:
                    g++ -std=c++17 -I. -I../../src test_hopseq.cpp ../../src/hopseq.cpp -lcrypto
 test/host/test_msg.cpp  text ACK/retry logic (build line at the top of the file)
 test/host/test_apc.cpp  adaptive power logic
+test/host/test_resample.cpp  SPH0645 rate converter and I2S bit alignment check
 test/host/test_links.cpp  link reports: share heard, parts, matrix
 test/host/test_bridgeframe.cpp  $FHB frame checksum and parsing (same vector as fhtdma-pi tests/test_bridge.py)
 test/host/test_timesrc.cpp  time mode auto: source choice, takeover, GPS handover
 test/host/test_timebase.cpp clock discipline (PPS, holdover, glitches)
+test/host/test_gps.cpp  real gps.cpp against bench NMEA/PPS timing (which second each edge gets)
+test/host/test_update.sh  firmware update file: signature, header, board check (real mbedtls)
 test/host/test_ppspair.cpp  which second a PPS edge marks (late NMEA, leap-second jump, missed pulse, NMEA bursts)
 test/host/check_boards.sh   compile check of every board against header stubs (no PlatformIO needed)
 test/host/sim/     12-node simulation of the net manager (join, growth, duplicate
-                   names, failover, two nets merging, long-text slot grants); see sim_main.cpp for the build
+                   names, failover, two nets merging, long-text slot grants, portables
+                   leaving and coming back); see sim_main.cpp for the build
 ```
+
+## Status
+
+Experimental, before 1.0. The version is at the top of this file (`FW_VERSION` in
+`include/config.h`); `main` is always the newest, and there are no separate firmware
+releases: each [setup utility release](https://github.com/sf-hab/fhtdma-install/releases)
+carries the firmware for every board, built from a named commit of this repository. Which
+boards have run on hardware and which are compile-checked only is listed under the board
+table above. The aim for 1.0: the net proven to stay together in field use, and easy for
+someone new to set up.
+
+## Known limitations
+
+- Every board in a net should run the same firmware version.
+- Nets of more than about 16 boards have only been simulated, and the simulator shows the
+  current firmware losing hold of one net above that. A fix is drafted (pull request 9).
+- No encryption and no authentication: anyone with the firmware and your net call can join
+  or listen. (Encryption isn't allowed on the amateur bands anyway.)
+- GPS modules are read at 9600 baud only.
+- Voice needs a microphone, amplifier and PTT wired to the board, and is experimental.
+- Bluetooth (`set ble on`) takes one phone at a time and has no PIN.
+- The RAK (nRF52840) boards are flashed with PlatformIO, not the setup utility.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) (report security problems
+privately, not as an issue).
 
 ## Contact
 
-- Martin, W6MRR: W6MRR@ARRL.net
 - SF-HAB: https://SF-HAB.org
 
 ## License

@@ -7,14 +7,29 @@ Bluetooth from Chrome on an Android phone (or Chrome/Edge on a PC). It is laid o
 screen: big buttons instead of typing commands, a parsed node list, a text box, and a
 log you can save.
 
+![The phone page on an Android phone, plugged by USB into a DIY Heltec board, with a T-Beam Supreme beside it](phone-and-radios.jpg)
+
+The phone page on Texts, plugged by USB into the board on the left. Left: a DIY radio, a
+Heltec V3.2 on a prototyping board with a separate GPS module and its antenna on a
+copper-clad square. Right: a ready-made radio with GPS built in, the LilyGO T-Beam
+Supreme (indoors here, so no fix yet; it takes its time from the net). The page shows the
+board on the net, its time locked, 12 of 12 boards online, and a "Hello world" text heard
+by 11 of them.
+
 ## What you need
 
-- An Android phone with USB host (OTG): nearly all current phones. A USB-C to USB-C
-  cable, or an OTG adapter for a USB-A cable.
+- An Android phone and a USB cable from the phone to the board. A phone with a USB-C
+  port takes a plain USB-C cable (USB-C to USB-C, or USB-C to the board's micro-USB). An
+  older phone with a micro-USB port needs an OTG cable or adapter.
 - Chrome on the phone.
 - Or, without a cable: Bluetooth on the phone and `set ble on` on the node (below).
 - The page opened over **https** (USB and Bluetooth are refused on plain http). See
   "Opening the page" below.
+
+Tried so far: Chrome on a Samsung Galaxy S23 over USB and Bluetooth, Chrome on a Windows PC
+over Web Serial, and an old Samsung Galaxy S7 (micro-USB) with an OTG cable. Over a cable the
+phone powers the board, so an older phone may slow down, warm up or drain quickly; Bluetooth,
+or a board with its own battery, takes that load off the phone.
 
 ## Connecting
 

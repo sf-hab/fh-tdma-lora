@@ -38,7 +38,7 @@ position work without it. PPS is needed for `set time gps`.
 
 | GPS pin | Wire to |
 |---|---|
-| VCC | 3V3 of the board (GY-GPS6MV2 style breakouts also take 5 V on VCC; their TX is still 3.3 V) |
+| VCC | 3V3 of the board, or Ve on a Heltec (see [Power and ground pins](#power-and-ground-pins); GY-GPS6MV2 style breakouts also take 5 V on VCC; their TX is still 3.3 V) |
 | GND | GND |
 | TX | the board's "GPS TX → ESP32" pin |
 | RX | the board's "ESP32 → GPS RX" pin, or leave open |
@@ -47,6 +47,27 @@ position work without it. PPS is needed for `set time gps`.
 `gps` on the terminal shows whether NMEA is arriving, the fix, satellites and PPS
 pulses. No NMEA at all usually means TX and RX are swapped. The PPS only pulses once
 the GPS has a fix (the LED blinks once a second then).
+
+## Power and ground pins
+
+Power a GPS, microphone or OLED from the board's **3.3 V** pin and connect its GND to the
+board's GND. 5 V pins carry the USB supply: use them only for parts that take 5 V (such as
+the MAX98357A amplifier), and never connect them to a GPIO. Positions are from the makers'
+own pin maps; where a position couldn't be confirmed, go by the label printed on the board.
+
+| Board | 3.3 V out | GND | 5 V (from USB) |
+|---|---|---|---|
+| Heltec V3 / V3.2 | **3V3**: header J3 pins 2 and 3 (500 mA). **Ve**: header J2 pins 3 and 4, a switched 3.3 V (350 mA) that the firmware turns on at boot because it also powers the OLED | J2 pin 1, J3 pin 1 | J2 pin 2 (only when on USB) |
+| Heltec V2 | **3V3**: pins 2 and 3 of the header that starts GND, 3V3, 3V3. **Vext**: pins 3 and 4 of the other header, switched 3.3 V, turned on at boot | pin 1 of both headers | pin 2 of the header with Vext |
+| LilyGO T3 LoRa32 V2.1_1.6 | the pin labelled **3V3** | pins labelled **GND** | the pin labelled **5V** |
+| LilyGO T-Beam, T-Beam Supreme | nothing to wire. For an extra part, use the header pins labelled **3V3** and **GND** | | |
+| Seeed XIAO ESP32-S3 + Wio-SX1262 | **3V3** pad (up to 700 mA), the third pad down on the side with D7-D10, USB at the top | **GND**, the second pad on that side | **5V**, the top pad on that side (no voltage when running on battery) |
+| ESP32-DevKitC V4 (for the E22) | **3V3**: J2 pin 1, next to EN | J2 pin 14, J3 pins 1 and 7 | J2 pin 19 |
+| RAK WisBlock | nothing to wire: the base board powers the slot modules | | |
+
+Pin 1 of a header is the end pin marked with a square pad or a "1"; on the Heltec boards GND
+is at the same end of both headers. Heltec's [V3.2 pin map](https://resource.heltec.cn/download/WiFi_LoRa_32_V3/Wi-Fi_LoRa32_V3.2_Pinmap.png)
+shows every position. A battery connects to the battery socket (JST), not to a header pin.
 
 ## Heltec WiFi LoRa 32 V3 / V3.2
 
@@ -95,8 +116,32 @@ separate data lines.
 
 Keep the mic leads under about 10 cm. Never wire PTT to 5 V.
 
-I2S runs as master at 8 kHz with 32-bit slots, both directions on one port. The mic
-sample is shifted right 14 bits to 16-bit PCM with the DC removed. Each output sample
+**SPH0645 mic instead of the INMP441.** Same pins, different labels (Adafruit breakout
+names first):
+
+| SPH0645 | Pin | Heltec V3 | XIAO voice build |
+|---|---|---|---|
+| 3V / GND | power | 3V3 / GND | 3V3 / GND |
+| BCLK | I2S bit clock (shared with amp BCLK) | GPIO4 | GPIO4 (D3) |
+| LRCL | I2S word select (shared with amp LRC) | GPIO5 | GPIO5 (D4) |
+| DOUT | data from mic | GPIO2 | GPIO2 (D1) |
+| SEL | channel select | GND (left channel) | GND (left channel) |
+
+Then type `audio mictype sph0645` once (saved). The SPH0645 goes to sleep with a slow
+bit clock, so with it the I2S bus runs at 32 kHz (2.048 MHz bit clock) instead of 8 kHz,
+and the firmware filters the audio down to 8 kHz for Codec2 and back up to 32 kHz for
+the amp, which shares the clocks. The INMP441 stays at 8 kHz as before.
+
+The SPH0645 is known to change its data line right at the clock edge where the ESP32
+reads it, which can shift every sample by one bit. At start the firmware tries the
+ESP32-S3's three SD input delay settings and keeps one that reads clean 18-bit samples;
+`audio` shows the result on the `mic data` line (`ok (18 bits)`, or `one bit late
+(corrected)`, which is also fine). If it says `one bit early (sign bit lost)` the audio
+will be harsh: try `audio sdelay 0`, `1` and `2` by hand, and `audio sdelay auto` to go
+back. Its DC offset is removed in software; `audio` shows it as `DC offset`.
+
+I2S runs as master at 8 kHz (32 kHz with the SPH0645) with 32-bit slots, both directions
+on one port. The mic sample is shifted right 14 bits to 16-bit PCM with the DC removed. Each output sample
 goes in both slots, so the amp plays it whatever its SD pin selects. Amp gain: GAIN
 unconnected = 9 dB, to GND = 12 dB, 100k to GND = 15 dB, to VIN = 6 dB, 100k to VIN = 3 dB.
 `audio gain <dB>` sets the output level for the tone and loopback, -40 to +30 dB,
@@ -108,7 +153,8 @@ Without an amp board, set `AUDIO_OUT_I2S 0` in `include/config.h`: GPIO6 then pu
 Bench checks:
 
 1. `audio meter on`, then talk: the level should rise from about -70 dBFS to -30 or
-   higher. If it stays near -120 or never moves, try `audio mic right`.
+   higher. If it stays near -120 or never moves, try `audio mic right`. With an SPH0645,
+   check `audio mictype sph0645` first and the `mic data` line in `audio`.
 2. `audio tone on`: a 1 kHz tone on the output. `audio tone off` to stop.
 3. `audio loop ptt`: hold PTT and talk to hear yourself (keep the speaker away from
    the mic). `[PTT down]` / `[PTT up]` print on the terminal and PTT shows on the OLED.
@@ -191,7 +237,7 @@ The radio board plugs onto the XIAO; only the GPS is wired. Pad names in bracket
 | 5 (D4) / 6 (D5) | OLED SDA / SCL | the expansion board's SSD1306, if fitted |
 
 **Voice build (`xiao_s3_wio_voice`).** The same kit with the Heltec V3's voice parts (INMP441
-mic, MAX98357A amp and speaker, PTT button). It uses the last five free pads, so this build
+or SPH0645 mic, MAX98357A amp and speaker, PTT button). It uses the last five free pads, so this build
 has no OLED and no slot timing pulse; the GPS wiring above stays.
 
 | GPIO | Used for | Wire to |
@@ -202,7 +248,9 @@ has no OLED and no slot timing pulse; the GPS wiring above stays.
 | 6 (D5) | audio out | MAX98357A DIN |
 | 3 (D2) | PTT | push button to GND (internal pull-up) |
 
-INMP441: VDD 3V3, GND, L/R to GND (left channel). MAX98357A: VIN 5V (louder) or 3V3, GND,
+INMP441: VDD 3V3, GND, L/R to GND (left channel). An SPH0645 goes on the same pads: BCLK to
+D3, LRCL to D4, DOUT to D1, SEL to GND, 3V to 3V3, then `audio mictype sph0645` (see the
+SPH0645 notes under the Heltec V3 above). MAX98357A: VIN 5V (louder) or 3V3, GND,
 speaker on its + and - outputs. GPIO3 is a strapping pin that only counts at power-up with
 a special eFuse set, so a PTT button there is safe; just don't hold PTT while plugging in.
 

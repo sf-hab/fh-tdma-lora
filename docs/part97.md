@@ -2,7 +2,8 @@
 
 [Back to the README](../README.md)
 
-Ham band use, station ID, orthogonal nets and capacity.
+Ham band use, station ID, orthogonal nets and capacity. Which rules apply on each band
+(power, ID, band edges, emissions, who may use a net) is in [Rules for using the radios](regulatory.md).
 
 `set band 33cm` or `set band 70cm`, then `reboot`. All nodes in a net must use the same band.
 `set band 915` returns to Part 15.
@@ -45,9 +46,9 @@ on, sync word 0x12).
   915 MHz board's RF filter and matching block most of a 433 MHz signal.
 - **Power:** the SX1262 tops out around 22 dBm (160 mW), well under the 10 W PEP
   spread-spectrum limit (97.313(j)).
-- **70cm sharing:** amateurs are secondary to federal radar in 420-450 MHz. Near some
-  military radar sites (PAVE PAWS and others listed in 97.313(f)) power is capped at 50 W
-  EIRP, and 420-430 MHz is closed north of Line A. The 433-435 MHz plan used here stays
+- **70cm sharing:** amateurs are secondary to federal radar in 420-450 MHz. From some
+  areas near military radar sites (listed in 47 CFR 2.106, see 97.313(f)) power is capped at
+  50 W PEP, and 420-430 MHz is closed north of Line A. The 433-435 MHz plan used here stays
   clear of the 432-433 weak-signal and 435-438 satellite segments, but check your local
   band plan and coordinator; some areas use 433-435 MHz for links or ATV.
 - **Voice:** a talker holding PTT for more than 10 minutes would go 10 minutes without an
@@ -62,10 +63,10 @@ firmware default) and orthogonal nets (nets sharing one seed, offset 12 channels
 they never share a channel). Orthogonal mode is set with `set group` and `set netnum` (below). The spread spectrum rules (47 CFR 97.305 for which bands
 allow SS, 97.311 for the conditions) are what apply. As we read them:
 
-- **Public documentation:** the technical characteristics, including how the hop sequence
-  is generated, must be documented publicly. This README, `src/hopseq.h` and the design doc
-  do that (SHA-256 of the net call, SipHash, a Fisher-Yates shuffle per 127-slot epoch, the
-  adaptive skip mask sent in the beacon) once the repository or a copy of them is public.
+- **Public documentation:** the current Part 97 text (97.309, 97.311) doesn't require hop
+  sequences to be published, but the project does so anyway so that anyone can follow a net: this README,
+  `src/hopseq.h` and the design doc (SHA-256 of the net call, SipHash, a Fisher-Yates
+  shuffle per 127-slot epoch, the adaptive skip mask sent in the beacon).
 - **Power:** at most 10 W PEP. These boards top out at 22 dBm (160 mW); adaptive power
   (`set apc on`, the default) keeps each node at the least power that reaches its net.
 - **Station ID:** every station identifies with its own call sign (97.119): `set mycall`,
@@ -78,7 +79,7 @@ Band cautions:
 - **70cm:** the 10 channels at 433.1-434.9 MHz sit near satellite and weak-signal segments
   in some band plans. Check your local band plan or frequency coordinator, and move the plan
   if needed with `set base70 <MHz>`: the frequency of the first of the 10 channels,
-  420.0-448.2 MHz, so that all 10 (1.8 MHz in all) stay inside 420-450. Every node of the
+  420.1-448.1 MHz, so that all 10 (1.8 MHz in all, each 125 kHz wide) stay inside 420-450. Every node of the
   net must use the same base, like the net call. The default station ID frequency moves with
   it (0.6 MHz above the base, 433.7 MHz by default) unless `set idfreq` is set. With only
   10 channels, a net on one frequency may suit 70cm better: `set freq <MHz>` runs TDMA on
@@ -104,7 +105,10 @@ set group off          back to independent hopping from the net call
 
 All nets of a group must share one time source (GPS, or one time source heard by all),
 otherwise their slots drift apart and the channel offset no longer protects them. Orthogonal
-mode works on 915 and 33cm (127 channels). On 70cm (10 channels) the group is ignored. The
+mode works on 33cm only (127 channels). On 915 the firmware refuses `set group`: Part 15.247(h)
+forbids coordinating separate hopping systems to avoid each other (see
+[Rules for using the radios](regulatory.md#adapting-and-coordinating-15247h)), and a group
+saved earlier is ignored there. On 70cm (10 channels) the group is ignored. The
 adaptive hop set is off in orthogonal mode, since a substitute channel could land on another
 net's channel; listen before talk and the channel survey still work. `status` shows the group.
 
@@ -113,9 +117,12 @@ net's channel; listen before talk and the channel survey still work. `status` sh
 Part 97 sets no limit on the number of nodes or nets. The limits come from the firmware
 and the band:
 
-- **Per net:** up to 255 nodes. Each node gets one slot per frame, and a frame is N x 120 ms,
-  so 100 nodes means a 12 s frame (each node can send every 12 s) and 255 nodes a 31 s frame.
-- **Orthogonal nets (915 / 33cm):** up to 10 nets per area with no collisions between them,
+- **Per net:** up to 255 nodes in the packet format. Each node gets one slot per frame, and a
+  frame is N x 120 ms, so 100 nodes means a 12 s frame (each node can send every 12 s) and 255
+  nodes a 31 s frame. In practice, nets of up to about 16 nodes hold together today (12 boards
+  on hardware, about 16 in the net simulator); bigger nets can break into several and are
+  not yet reliable.
+- **Orthogonal nets (33cm):** up to 10 nets per area with no collisions between them,
   so about 1,000 nodes at 100 per net, or about 2,500 at the 255 maximum.
 - **Independent nets:** no fixed limit. Two independent nets land on the same channel in
   about 1 slot in 127, so each extra net nearby adds a little loss. With 10 busy nets in

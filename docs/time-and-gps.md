@@ -10,7 +10,7 @@ Every node of a net needs the same time to within a millisecond or so, because s
 | `set time` | Time comes from | Use |
 |------------|-----------------|-----|
 | `auto` (default) | own GPS (PPS) when locked, else the best time beacon heard, else this node becomes the source | almost always |
-| `gps` | own GPS (PPS) only; its manager beacons once per epoch on the acquisition channel | nodes that must never follow another node's clock |
+| `gps` | own GPS (PPS) only; its manager beacons once per epoch on the acquisition channel | nodes that must never follow another node's clock; it sends no time beacons, so boards without GPS can't follow it: keep `auto` otherwise |
 | `local` | own crystal, no sync and no slots | single-channel tests on the amateur bands only |
 
 **How `auto` chooses.** Nodes rank time sources: a node on its own GPS beats a
