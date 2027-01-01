@@ -114,9 +114,23 @@ if systemctl is-active --quiet fhbridge 2>/dev/null; then
 fi
 
 # ---- Build each env once ----
+# A build that fails leaves out only the boards that need it; the rest are still flashed.
+# The Pi (ARM Linux): PlatformIO's nRF52 platform asks for a GCC ARM toolchain that has no
+# ARM Linux package, so RAK builds take a newer one there (platformio.ini, nrf52_base).
+case $(uname -m) in
+  aarch64|arm64|armv7l|armv6l)
+    export FHTDMA_NRF52_TOOLCHAIN=${FHTDMA_NRF52_TOOLCHAIN:-platformio/toolchain-gccarmnoneeabi@~1.90301.0} ;;
+esac
+BAD_ENVS=()
 for e in $(printf "%s\n" "${ENV_OF[@]}" | sort -u); do
   echo; echo "Building $e ..."
-  "$PIO" run -e "$e" || { echo "Build $e failed."; exit 1; }
+  "$PIO" run -e "$e" || { echo "Build $e failed: its boards are left out, the rest are flashed."; BAD_ENVS+=("$e"); }
+done
+SKIPPED=()
+for p in "${!ENV_OF[@]}"; do
+  for e in ${BAD_ENVS[@]+"${BAD_ENVS[@]}"}; do
+    if [ "${ENV_OF[$p]}" = "$e" ]; then SKIPPED+=("$p (${ENV_OF[$p]})"); unset "ENV_OF[$p]"; break; fi
+  done
 done
 
 # ---- Flash (nobuild: parallel uploads don't race on the build folder) ----
@@ -126,7 +140,9 @@ OK=(); FAILED=()
 flash() {  # port -> log file; exit code of the upload
   "$PIO" run -e "${ENV_OF[$1]}" -t nobuild -t upload --upload-port "$1" > "$LOGS/$(basename "$1").log" 2>&1
 }
-if [ $PARALLEL = 1 ]; then
+if [ ${#ENV_OF[@]} -eq 0 ]; then
+  echo; echo "Nothing to flash."
+elif [ $PARALLEL = 1 ]; then
   echo; echo "Flashing ${#ENV_OF[@]} boards at once (logs in $LOGS) ..."
   declare -A PID
   for p in "${!ENV_OF[@]}"; do flash "$p" & PID[$p]=$!; done
@@ -144,9 +160,20 @@ fi
 
 echo
 [ ${#OK[@]} -gt 0 ] && echo "Uploaded:  ${OK[*]}"
+RC=0
 if [ ${#FAILED[@]} -gt 0 ]; then
   echo "Failed:    ${FAILED[*]}"
   echo "For a failed port: run again with -p <port> -1, or hold PRG/BOOT while the upload starts."
-  exit 1
+  RC=1
 fi
+if [ ${#SKIPPED[@]} -gt 0 ]; then
+  echo "NOT FLASHED, their build failed (${BAD_ENVS[*]}); they still run their old firmware:"
+  printf "  %s\n" "${SKIPPED[@]}"
+  echo "The build's errors are above. Once it builds, flash just those with -p <port>."
+  case " ${BAD_ENVS[*]} " in *" rak"*)
+    [ -n "${FHTDMA_NRF52_TOOLCHAIN:-}" ] && echo "RAK boards: if the build can't run on this Pi, flash them from a PC (docs/linux.md)." ;;
+  esac
+  RC=1
+fi
+[ $RC = 0 ] || exit $RC
 echo "Open a terminal with:  $PIO device monitor -p /dev/ttyUSBn -b 115200"
