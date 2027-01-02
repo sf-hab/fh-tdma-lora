@@ -106,6 +106,7 @@ struct Node {
   int64_t lastPlanned = -1;
   // counters
   uint32_t txLate = 0, txSent = 0, queueFull = 0, textsQueued = 0, reboots = 0;
+  bool wasOnNet = false;   // member or manager at the last sample (for drop counts)
 };
 static Node nodes[MAXN];
 static int NN = 0;
@@ -199,9 +200,13 @@ static std::vector<Burst> g_bursts;
 static double g_range = 1000;  // metres: nodes closer than this hear each other
 static double g_lossPct = 0;
 static bool g_split = false;
+// Links cut one way: {from, to} = `to` doesn't hear `from` (a board out of one
+// other board's reach, everyone else still in range).
+static std::set<std::pair<int, int>> g_deaf;
 static bool linkUp(int a, int b) {
   const Node &A = nodes[a], &B = nodes[b];
   if (g_split && A.side != B.side) return false;
+  if (!g_deaf.empty() && g_deaf.count({a, b})) return false;
   double dx = A.x - B.x, dy = A.y - B.y;
   return dx * dx + dy * dy <= g_range * g_range;
 }
@@ -236,6 +241,7 @@ struct Stats {
   double firstOneNet = -1;     // seconds until all expected nodes were one net
   int splits = 0;              // times the net went from one to more than one
   int dupAddr = 0;             // samples with two nodes of one net on one address
+  int drops = 0;               // a running board left the net (member or manager -> anything else)
   int maxNets = 0;
   uint32_t collTypes[16][16] = {{0}};  // in-net packets lost to a collision: [lost type][other type]
 } S;
@@ -565,6 +571,15 @@ static void sample() {
   for (int i : want) alive += nodes[i].alive;
   bool one = loose == 0 && nets.size() == 1 && alive > 0;
   if (one && S.firstOneNet < 0) S.firstOneNet = now;
+  for (int i = 0; i < NN; i++) {
+    int role = nodes[i].api->role();
+    bool on = nodes[i].alive && (role == MEMBER || role == MANAGER);
+    if (nodes[i].wasOnNet && !on && nodes[i].alive && now >= g_measureFrom) {
+      S.drops++;
+      if (getenv("SIM_EVENTS")) printf("  %s left the net at %.0fs (role %d)\n", nodes[i].name, now, role);
+    }
+    nodes[i].wasOnNet = on;
+  }
   if (now < g_measureFrom) { g_wasOneNet = one; return; }
   S.samples++;
   if (one) S.oneNetSamples++;
@@ -637,6 +652,7 @@ static void reset(int n) {
   g_expect.clear();
   g_lossPct = 0;
   g_split = false;
+  g_deaf.clear();
   g_range = 1000;
   g_measureFrom = 0;
   g_settle = 0;
@@ -706,7 +722,7 @@ static void report(const char* name, bool pass, const char* fmt = "", ...) {
   uint32_t late = 0, qf = 0;
   for (int i = 0; i < NN; i++) { late += nodes[i].txLate; qf += nodes[i].queueFull; }
   int steps = g_events["Time step"];
-  printf("     late TX %u, time steps %d, duplicate-address samples %d%s%s\n", late, steps, S.dupAddr,
+  printf("     late TX %u, time steps %d, boards leaving the net %d, duplicate-address samples %d%s%s\n", late, steps, S.drops, S.dupAddr,
          S.maxUtcErr ? ", max error vs UTC " : "", S.maxUtcErr ? std::to_string(S.maxUtcErr).append(" us").c_str() : "");
   if (note[0]) printf("     %s\n", note);
   if (getenv("SIM_EVENTS")) {
@@ -804,6 +820,69 @@ static void scGpsFail() {
   runUntil(2700);
   double one = held();
   report("GPS failure", one >= 99.0 && S.maxSyncErr < 1250, "all 3 GPS lose fix from 15 to 30 min");
+}
+
+// --- 5b. Short GPS dropouts and a time source out of reach (bench, 0.38.11 24 h run).
+// GPS boards indoors lose PPS for a few minutes now and then; boards far from the
+// net's time source miss its beacons for a minute or two while still hearing the
+// rest of the net. Neither should take a board off the net.
+static int g_steps0 = 0;  // time steps before the measurement started
+static void countStepsFrom(double sec) { at(sec, [] { g_steps0 = g_events["Time step"]; }); }
+static int stepsSince() { return g_events["Time step"] - g_steps0; }
+static int gpsSource() {
+  for (int i = 0; i < NN; i++)
+    if (nodes[i].alive && nodes[i].gps && nodes[i].api->beaconing()) return i;
+  return -1;
+}
+// which 0: the GPS boards that are not the source lose PPS 150 s, 4 times;
+//       1: the source itself does.
+static void scPpsDrop(int which) {
+  bench(12, 3, 60);
+  g_measureFrom = 880;  // after the start (a manager merge now and then, not what this tests)
+  countStepsFrom(880);
+  static std::vector<int> who;
+  who.clear();
+  at(850, [which] {
+    int src = gpsSource();
+    for (int i = 0; i < NN; i++)
+      if (nodes[i].gps && (which == 1 ? i == src : i != src)) who.push_back(i);
+  });
+  for (int k = 0; k < 4; k++) {
+    double t = 900 + k * 600;
+    at(t, [] { for (int i : who) nodes[i].gpsOk = false; });
+    at(t + 150, [] { for (int i : who) nodes[i].gpsOk = true; });
+  }
+  runUntil(3600);
+  report(which ? "PPS drops, source" : "PPS drops, members", S.drops == 0 && held() >= 99.5 && stepsSince() == 0,
+         "%zu GPS board(s) lose PPS for 150 s, 4 times", who.size());
+}
+// 4 boards without GPS can't hear the net's time source for 90 s, 4 times
+// (everyone else they still hear).
+static void scSrcFade() {
+  bench(12, 3, 60);
+  g_measureFrom = 880;
+  countStepsFrom(880);
+  static int src;
+  static bool srcIsMgr;
+  src = -1;
+  at(850, [] {
+    src = gpsSource();
+    srcIsMgr = src >= 0 && nodes[src].api->role() == MANAGER;
+    if (getenv("SIM_EVENTS"))
+      for (int i = 0; i < NN; i++)
+        if (nodes[i].alive) printf("  node %d %s role %d%s\n", i, nodes[i].name, (int)nodes[i].api->role(), i == src ? " (time source)" : "");
+  });
+  for (int k = 0; k < 4; k++) {
+    double t = 900 + k * 600;
+    at(t, [] { if (src >= 0) for (int i = 3; i < 7; i++) g_deaf.insert({src, i}); });
+    at(t + 90, [] { g_deaf.clear(); });
+  }
+  runUntil(3600);
+  // When the time source is also the manager, the 4 boards lose their manager
+  // too and rejoin (net.cpp, the manager-loss scenarios test that): only check
+  // that nobody's time steps.
+  report("time source out of reach", stepsSince() == 0 && (srcIsMgr || (S.drops == 0 && held() >= 99.5)),
+         "4 boards don't hear the time source for 90 s, 4 times%s", srcIsMgr ? " (the source is the manager too)" : "");
 }
 
 // --- 6. Wrong GPS time.
@@ -1001,6 +1080,8 @@ int main(int argc, char** argv) {
       {"loss50", [] { scLoss(50); }},   {"burstwide", [] { scBurst(true); }},
       {"burstnarrow", [] { scBurst(false); }},
       {"reboot", scReboot},             {"gpsfail", scGpsFail},
+      {"ppsdrop", [] { scPpsDrop(0); }}, {"ppsdropsrc", [] { scPpsDrop(1); }},
+      {"srcfade", scSrcFade},
       {"gps1s", [] { scGpsWrong(0); }}, {"gps1sfirst", [] { scGpsWrong(1); }},
       {"gps3ms", [] { scGpsWrong(2); }}, {"gps2s", [] { scGpsWrong(3); }},
       {"drift", scDrift},
