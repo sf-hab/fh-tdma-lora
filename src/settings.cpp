@@ -62,6 +62,7 @@ static void defaults() {
 
 const char* pinUse(int p) {
   if (p < 0) return nullptr;
+#ifdef PIN_LORA_SCK  // (none on the E77: its radio is inside the chip)
   if (p == PIN_LORA_SCK || p == PIN_LORA_MISO || p == PIN_LORA_MOSI || p == PIN_LORA_CS || p == PIN_LORA_RST) return "LoRa";
 #ifdef PIN_LORA_BUSY
   if (p == PIN_LORA_BUSY) return "LoRa";
@@ -70,6 +71,7 @@ const char* pinUse(int p) {
   if (p == PIN_LORA_DIO0) return "LoRa";
 #endif
   if (p == PIN_LORA_DIO1) return "LoRa";
+#endif
 #ifdef PIN_LORA_RXEN
   if (p == PIN_LORA_RXEN) return "LoRa RF switch";
 #endif
@@ -101,6 +103,17 @@ const char* pinUse(int p) {
   if (p == 3 || p == 45 || p == 46) return "a boot strapping pin";
   if (p >= 26 && p <= 32) return "flash/PSRAM";
   if (p > 48 || (p >= 22 && p <= 25)) return "not a usable GPIO";
+#elif defined(BOARD_E77)
+  // Digital pin numbers (config.h): PA2/3 = 2/3, PA6/7 = 6/7, PA13/14 = 13/14, PB0 = 16,
+  // PB3/PB4 = 18/19, PC14/15 = 26/27, PH3 = 28.
+  if (p == 2 || p == 3) return "USB serial (the terminal)";
+  if (p == 6 || p == 7) return "the radio's RF switch";
+  if (p == 13 || p == 14) return "SWD (programming)";
+  if (p == 16) return "the TCXO supply";
+  if (p == 26 || p == 27) return "the 32 kHz crystal";
+  if (p == 18 || p == 19) return "LED";
+  if (p == 28) return "BOOT0";
+  if (p > 28) return "not a usable pin";
 #elif defined(BOARD_RAK4631) || defined(BOARD_RAK3401_1W)
 #ifdef PIN_LORA_PWR
   if (p == PIN_LORA_PWR) return "LoRa power";

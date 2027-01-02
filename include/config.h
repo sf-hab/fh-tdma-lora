@@ -189,6 +189,31 @@
 #define PIN_OLED_SCL   22
 #define PIN_OLED_RST   -1
 #define PIN_VEXT       -1
+#elif defined(BOARD_E77)
+// ---- Ebyte E77-400M22S (STM32WLE5CC: Cortex-M4 at 48 MHz + SX126x-class radio on the
+// chip, 410-510 MHz, 22 dBm) on Ebyte's E77-400MBL-01 board ----
+// A 400 MHz module: 70cm (Part 97) only, like the E22. Pin numbers are the STM32 core's
+// digital pin numbers: PA0-PA15 = 0-15, PB0 = 16, PB2 = 17, PB3 = 18, PB4 = 19, PB5 = 20,
+// PB6 = 21, PB7 = 22, PB8 = 23, PB12 = 24, PC13 = 25, PC14 = 26, PC15 = 27, PH3 = 28.
+// `set gps` also takes the names (PB7). The terminal is the board's USB port (CH340 on PA2/PA3).
+// No OLED, no Bluetooth, no voice, no firmware update over Bluetooth on this build.
+#define RADIO_SX1262
+#define PIN_LORA_TXEN  6            // PA6, inside the module: RF switch TX enable
+#define PIN_LORA_RXEN  7            // PA7: RF switch RX enable
+#define LORA_TCXO_V    1.8f         // replaced at boot by what the clock setup found (plat_stm32.cpp)
+#define BAND_70CM_ONLY
+#define PIN_LED        19           // PB4: LED1 on the MBL board
+// GPS TX -> PB7 (USART1 RX), PB6 (USART1 TX) -> GPS RX, PPS -> PB12.
+// USART1 can only use PB7 or PA10 for its RX: `set gps` refuses other rx pins.
+#define PIN_GPS_RX     22           // PB7
+#define PIN_GPS_TX     21           // PB6
+#define PIN_GPS_PPS    24           // PB12
+#define PIN_SLOT_DEBUG -1
+#define PIN_OLED_SDA   -1
+#define PIN_OLED_SCL   -1
+#define PIN_OLED_RST   -1
+#define PIN_VEXT       -1
+#define PIN_SAFE_BTN   -1           // the board's buttons aren't confirmed yet: no safe mode
 #elif defined(BOARD_RAK4631) || defined(BOARD_RAK3401_1W)
 // ---- RAK WisBlock (nRF52840): RAK4631/RAK4630 core, or the 1 W kit (RAK3401 core +
 // RAK13302 SX1262 + SKY66122 amplifier in the IO slot), on a RAK19007/19003 base ----
@@ -329,6 +354,6 @@
 #define PKT_PAYLOAD_MAX 51
 #define PKT_MAX_LEN    (PKT_HEADER_LEN + PKT_PAYLOAD_MAX)   // 57 bytes
 
-#define FW_VERSION     "0.38.13"
+#define FW_VERSION     "0.39.0"
 // The phone terminal page, printed at boot and under `help`.
 #define PHONE_URL      "https://sf-hab.github.io/fhtdma-web/"

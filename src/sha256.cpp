@@ -1,7 +1,7 @@
-// SHA-256 (FIPS 180-4) for processors without mbedtls (nRF52840). The ESP32
+// SHA-256 (FIPS 180-4) for processors without mbedtls (nRF52840, STM32WLE5). The ESP32
 // builds use the SDK's mbedtls_sha256; this file is empty there.
 #include "plat.h"
-#if PLAT_NRF52
+#if !PLAT_ESP32
 #include <string.h>
 
 static const uint32_t K[64] = {
@@ -53,4 +53,4 @@ int mbedtls_sha256(const unsigned char* in, size_t len, unsigned char out[32], i
   return 0;
 }
 
-#endif  // PLAT_NRF52
+#endif  // !PLAT_ESP32

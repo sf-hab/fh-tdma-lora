@@ -1,4 +1,5 @@
-#ifndef ARDUINO_ARCH_NRF52  // ESP32 only; the nRF52840 version is in ble_nrf52.cpp
+#include "plat.h"
+#if PLAT_ESP32  // ESP32 only; the nRF52840 version is in ble_nrf52.cpp
 #include "bleterm.h"
 #include "settings.h"
 #include "update.h"
@@ -173,4 +174,4 @@ void printStatus(Print& out) {
 }
 
 }  // namespace ble
-#endif  // !ARDUINO_ARCH_NRF52
+#endif  // PLAT_ESP32

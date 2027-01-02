@@ -1,7 +1,8 @@
 #pragma once
 // Saved settings. ESP32: the SDK's Preferences (NVS). nRF52840: the same calls
 // over the internal flash file system (LittleFS), one file per namespace,
-// written when end() is called after a change.
+// written when end() is called after a change. STM32WLE5: the same, in two
+// flash pages at the top of flash (prefs_stm32.cpp).
 #include "plat.h"
 
 #if PLAT_ESP32
@@ -42,6 +43,7 @@ class Preferences {
   char m_path[24] = {0};
   bool m_open = false, m_ro = true, m_dirty = false;
   int find(const char* key);            // offset of the record, or -1
+  void trimTorn();                      // drop a partly written last record
   bool set(const char* key, const void* v, size_t len);
 };
 #endif

@@ -18,6 +18,7 @@
 #include "msg.h"
 #include "apc.h"
 #include "links.h"
+#include "idtable.h"
 
 namespace app {
 
@@ -44,13 +45,13 @@ struct NodeStats {
   uint32_t beacons;
   uint32_t lastHeardMs;
 };
-static NodeStats s_stats[256];
+static IdTable<NodeStats> s_stats;  // by node address (idtable.h)
 static uint32_t s_rxByType[PKT_TYPE_COUNT];  // packets of this net received, by PktType
 
 uint16_t nextSeq() { return __atomic_fetch_add(&s_seq, 1, __ATOMIC_RELAXED); }
 
 static void track(uint8_t src, uint16_t seq, float rssi, float snr) {
-  NodeStats& n = s_stats[src];
+  NodeStats& n = s_stats.at(src);
   if (n.rx > 0) {
     uint16_t gap = (uint16_t)(seq - n.lastSeq);
     if (gap > 1 && gap < 1000) n.missed += gap - 1;
@@ -102,7 +103,7 @@ static void onRx(const uint8_t* data, size_t len, const radio::RxInfo& info) {
                            g_settings.call, h.src);
   }
   if (h.src == ADDR_NONE) return;  // JOIN from a node without an address
-  NodeStats& n = s_stats[h.src];
+  NodeStats& n = s_stats.at(h.src);
   n.seen = true;
   n.lastHeardMs = millis();
 
@@ -342,7 +343,7 @@ void setTestMode(bool on) {
 bool testMode() { return s_testMode; }
 
 void resetStats() {
-  memset(s_stats, 0, sizeof(s_stats));
+  s_stats.clear();
   s_foreignNet = 0;
 }
 
@@ -350,7 +351,7 @@ void printStats(Print& out) {
   out.print("  id call        rx  missed  loss%  avgRSSI  lastSNR  lastDt(us)  max|dt|(us)  beacons  heard(s ago)\r\n");
   int shown = 0;
   for (int i = 0; i < 256; i++) {
-    const NodeStats& n = s_stats[i];
+    const NodeStats& n = s_stats.get((uint8_t)i);
     if (!n.seen) continue;
     float loss = (n.rx + n.missed) ? 100.0f * n.missed / (float)(n.rx + n.missed) : 0.0f;
     const char* nm = net::nameFor((uint8_t)i);

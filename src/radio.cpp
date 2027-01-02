@@ -30,7 +30,20 @@
 
 namespace radio {
 
-#if PLAT_NRF52
+#if PLAT_STM32
+// STM32WLE5 (Ebyte E77): the radio is inside the chip, on its own sub-GHz SPI.
+// The module's RF switch: PA6 = TX enable, PA7 = RX enable (Ebyte's E77 spec).
+static STM32WLx_Module* const s_mod = new STM32WLx_Module();
+static STM32WLx s_radio = s_mod;
+static const uint32_t s_rfPins[Module::RFSWITCH_MAX_PINS] = {PIN_LORA_RXEN, PIN_LORA_TXEN, RADIOLIB_NC, RADIOLIB_NC,
+                                                             RADIOLIB_NC};
+static const Module::RfSwitchMode_t s_rfTable[] = {
+    {STM32WLx::MODE_IDLE, {LOW, LOW}},
+    {STM32WLx::MODE_RX, {HIGH, LOW}},
+    {STM32WLx::MODE_TX_HP, {LOW, HIGH}},
+    END_OF_MODE_TABLE,
+};
+#elif PLAT_NRF52
 // The radio's own SPI block (SPIM2) on the board's LoRa pins.
 static SPIClass s_spi(NRF_SPIM2, PIN_LORA_MISO, PIN_LORA_SCK, PIN_LORA_MOSI);
 static Module* const s_mod = new Module(PIN_LORA_CS, PIN_LORA_DIO1, PIN_LORA_RST, PIN_LORA_BUSY, s_spi);
@@ -407,8 +420,8 @@ static const int64_t LS_MIN_US = 15000, LS_WAKE_US = 4000;
 static int64_t s_asleepSlot = -1;  // slot with the radio in standby (power save)
 static const uint32_t LS_QUIET_MS = 120000;
 static bool lightSleepOk() {
-#if PLAT_NRF52
-  return false;  // the nRF52840 already sleeps between interrupts; no separate light sleep
+#if !PLAT_ESP32
+  return false;  // the nRF52840 and STM32 sleep between interrupts; no separate light sleep
 #endif
   if (!g_settings.powerSave || !g_settings.lightSleep || g_settings.voiceOn) return false;
   if (ble::running()) return false;  // Bluetooth keeps the radio controller awake
@@ -949,6 +962,9 @@ static bool runHold() {
 }
 
 static void radioTask(void*) {
+#if PLAT_STM32
+  plat::seedRandom();  // random() state is per task on this core (plat.h)
+#endif
   esp_task_wdt_add(nullptr);  // reset below every pass; the longest wait is two slots (MAX_WAIT_US)
   for (;;) {
     esp_task_wdt_reset();
@@ -984,7 +1000,9 @@ static float s_tcxoV = LORA_TCXO_V;  // 0 once we know the module has a plain cr
 // RF switch and DIO2 setup; the chip forgets DIO2 on every begin.
 static void boardRf() {
 #ifdef RADIO_SX1262
-#if defined(PIN_LORA_RXEN) && defined(PIN_LORA_TXEN)
+#if PLAT_STM32
+  s_radio.setRfSwitchTable(s_rfPins, s_rfTable);
+#elif defined(PIN_LORA_RXEN) && defined(PIN_LORA_TXEN)
   s_radio.setRfSwitchPins(PIN_LORA_RXEN, PIN_LORA_TXEN);  // MCU drives both RF switch lines
 #elif defined(PIN_LORA_RXEN)
   s_radio.setRfSwitchPins(PIN_LORA_RXEN, RADIOLIB_NC);    // RX enable here, DIO2 handles TX
@@ -1044,6 +1062,11 @@ static int configLoRa(bool boot) {
   xoscStandby(true);
   s_radio.setCRC(2);
   s_radio.setDio1Action(onRadioIrq);  // DIO1 signals both TX done and RX done
+#if PLAT_STM32
+  // The core leaves the radio interrupt at priority 0, above FreeRTOS's limit for
+  // ISRs that call it (configMAX_SYSCALL_INTERRUPT_PRIORITY = 5).
+  NVIC_SetPriority(SUBGHZ_Radio_IRQn, 6);
+#endif
 #else
   s_radio.setCRC(true);
   s_radio.setDio0Action(onRadioIrq, RISING);
@@ -1119,8 +1142,10 @@ bool begin() {
 #endif
 #if PLAT_ESP32
   SPI.begin(PIN_LORA_SCK, PIN_LORA_MISO, PIN_LORA_MOSI, PIN_LORA_CS);
-#else
+#elif PLAT_NRF52
   s_spi.begin();
+#else
+  s_tcxoV = plat::tcxoVolts();  // what the clock setup found: TCXO or crystal
 #endif
   if (configLoRa(true) != RADIOLIB_ERR_NONE) return false;
   s_curChannel = g_settings.channel;

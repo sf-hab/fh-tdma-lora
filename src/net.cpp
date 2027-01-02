@@ -10,6 +10,7 @@
 #include "rangelog.h"
 #include "terminal.h"
 #include "timebase.h"
+#include "idtable.h"
 
 namespace net {
 
@@ -17,7 +18,11 @@ namespace net {
 // Constants
 
 static const uint8_t OWNER_FREE = 0xFF;
+#ifdef NET_MAX_DIR
+static const int MAX_DIR = NET_MAX_DIR;  // small-RAM boards (platformio.ini): nets up to this many nodes
+#else
 static const int MAX_DIR = 256;  // one entry per possible slot owner (N can reach 256)
+#endif
 static const int ENTRIES_PER_CHUNK = 4;
 static const uint32_t SILENT_FRAMES = 45;      // manager frees a node after this
 static const uint32_t SILENT_MIN_MS = 60000;   // ... and at least this long (see managerReclaim)
@@ -449,7 +454,7 @@ static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len, FreeUse use = Fre
   if (use == FreeUse::Join && !s_freeFrom) use = FreeUse::Any;  // no hint (older manager, or the net is nearly full)
   portENTER_CRITICAL(&s_mux);
   uint16_t n = s_sch.n;
-  static int64_t slots[256];
+  static uint16_t ahead[256];  // slots after s: under 2 N, so 16 bits (RAM on the E77)
   int nf = 0;
   int cur = n ? positionLocked(s + 2) : 0;
   for (int p = 1; p < n; p++) {
@@ -459,18 +464,18 @@ static bool scheduleInFreeSlot(const uint8_t* pkt, size_t len, FreeUse use = Fre
     if (use == FreeUse::DirSoon && ((p - cur) % n + n) % n >= 16) continue;
     int64_t t = s + 2 + ((p - cur) % n + n) % n;  // first absolute slot after s+1 with position p
     if (syncSlotAt(t)) { if (use == FreeUse::DirSoon) continue; t += n; }
-    if (!syncSlotAt(t)) slots[nf++] = t;
+    if (!syncSlotAt(t)) ahead[nf++] = (uint16_t)(t - s);
   }
   if (!nf && use == FreeUse::Join)  // no tail left: any free position, as before
     for (int p = 1; p < n; p++)
       if (s_sch.owner[p] == OWNER_FREE) {
         int64_t t = s + 2 + ((p - cur) % n + n) % n;
         if (syncSlotAt(t)) t += n;
-        if (!syncSlotAt(t)) slots[nf++] = t;
+        if (!syncSlotAt(t)) ahead[nf++] = (uint16_t)(t - s);
       }
   portEXIT_CRITICAL(&s_mux);
   if (!nf || !n) return false;
-  int64_t target = slots[random(0, nf)];
+  int64_t target = s + ahead[random(0, nf)];
   portENTER_CRITICAL(&s_mux);
   s_sch.schedSlot = target;
   memcpy(s_sch.sched, pkt, len);
@@ -1538,7 +1543,7 @@ static void onBeacon(uint8_t src, const uint8_t* p, size_t plen, int64_t slot) {
 // Public
 
 void begin() {
-#ifdef ARDUINO_ARCH_NRF52
+#if defined(ARDUINO_ARCH_NRF52) || defined(ARDUINO_ARCH_STM32)
   uint64_t mac = plat::chipId();
 #else
   uint64_t mac = ESP.getEfuseMac();
@@ -1994,7 +1999,8 @@ bool onOurNet(uint32_t id) {
 }
 
 // Call signs heard from other nodes in static mode (no directory there).
-static char s_heardCall[256][9];
+struct HeardCall { char c[9]; };
+static IdTable<HeardCall> s_heardCall;  // by node address (idtable.h)
 
 void noteCall(uint8_t addr, const uint8_t* call8) {
   if (addr == ADDR_NONE) return;
@@ -2004,13 +2010,14 @@ void noteCall(uint8_t addr, const uint8_t* call8) {
   for (int i = 0; c[i]; i++)
     if (c[i] < 33 || c[i] > 126) return;  // not a call sign (older firmware's filler)
   if (!c[0]) return;
-  strlcpy(s_heardCall[addr], c, sizeof(s_heardCall[addr]));
+  strlcpy(s_heardCall.at(addr).c, c, sizeof(HeardCall::c));
 }
 
 const char* nameFor(uint8_t addr) {
   DirEntry* e = dirByAddr(addr);
   if (e && e->name[0]) return e->name;
-  return s_heardCall[addr][0] ? s_heardCall[addr] : nullptr;
+  const char* h = s_heardCall.get(addr).c;
+  return h[0] ? h : nullptr;
 }
 
 const char* nodeLabel(uint8_t addr) {
@@ -2067,8 +2074,10 @@ void forEachName(void (*fn)(const char* name, void* ctx), void* ctx) {
   for (auto& e : s_dir)
     if (e.permId && e.active && e.permId != s_permId && e.name[0]) fn(e.name, ctx);
   if (s_role == Role::Static)
-    for (int a = 0; a < 256; a++)
-      if (s_heardCall[a][0] && a != myAddr() && strcasecmp(s_heardCall[a], g_settings.name)) fn(s_heardCall[a], ctx);
+    for (int a = 0; a < 256; a++) {
+      const char* h = s_heardCall.get((uint8_t)a).c;
+      if (h[0] && a != myAddr() && strcasecmp(h, g_settings.name)) fn(h, ctx);
+    }
 }
 
 void printWho(Print& out) {

@@ -55,7 +55,9 @@ static void printHeader() {
 static void printPerChannel(uint32_t sweeps) {
   int nch = radio::surveyChannels(), np = radio::surveyProbes();
   for (int k = 0; k < nch + np; k++) {
-    const radio::SweepStat& s = s_buf[k < nch ? k : 127 + (k - nch)];
+    int i = k < nch ? k : 127 + (k - nch);
+    if (i >= radio::SURVEY_MAX) break;  // 70cm-only builds keep no probe entries
+    const radio::SweepStat& s = s_buf[i];
     if (!s.samples) continue;
     float mhz = k < nch ? radio::channelMHz((uint8_t)k) : radio::surveyProbeMHz(k - nch);
     printWhereWhen(sweeps);
@@ -99,7 +101,7 @@ static void printSummary(uint32_t sweeps) {
   // Out-of-band probes: the strongest reading in each group.
   for (int g = 0; g < 2; g++) {
     int32_t p = INT32_MIN;
-    for (int k = g * 3; k < g * 3 + 3 && k < np; k++)
+    for (int k = g * 3; k < g * 3 + 3 && k < np && 127 + k < radio::SURVEY_MAX; k++)
       if (s_buf[127 + k].samples && s_buf[127 + k].peak > p) p = s_buf[127 + k].peak;
     if (p != INT32_MIN) terminal::out().printf("%.1f", dbm(p));
     terminal::out().print(g == 0 ? "," : "\r\n");

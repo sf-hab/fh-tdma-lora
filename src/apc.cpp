@@ -4,6 +4,7 @@
 #include "radio.h"
 #include "settings.h"
 #include <math.h>
+#include "idtable.h"
 
 namespace apc {
 
@@ -27,7 +28,7 @@ struct Link {
   uint32_t ms;      // last heard (0 = never)
   int8_t txDbm;     // power it last said it sends with
 };
-static Link s_link[256];
+static IdTable<Link> s_link;  // by node address (idtable.h)
 static volatile int8_t s_now = 0;  // 0 = not set yet
 static uint32_t s_lastDownMs = 0;
 static uint8_t s_far = ADDR_NONE;
@@ -40,7 +41,7 @@ void onHeard(uint8_t src, uint8_t powerByte, float rssi, float snr) {
   // With negative SNR the packet RSSI is mostly noise: the signal is RSSI + SNR.
   float sig = snr < 0 ? rssi + snr : rssi;
   float loss = tx - sig;
-  Link& l = s_link[src];
+  Link& l = s_link.at(src);
   uint32_t now = millis();
   // More loss counts at once (the node may be moving away); less is smoothed
   // over a few reports, so a fade-up doesn't drop the power on one packet.
@@ -59,7 +60,7 @@ static int8_t target() {
   s_quiet = ADDR_NONE;
   uint8_t me = net::myAddr();
   for (int a = 0; a < 256; a++) {
-    const Link& l = s_link[a];
+    const Link& l = s_link.get((uint8_t)a);
     if (!l.ms || now - l.ms > KEEP_MS || a == me) continue;
     if (now - l.ms > QUIET_MS) s_quiet = (uint8_t)a;
     if (l.lossDb > worst) {
@@ -103,7 +104,7 @@ void loop() {
 int8_t nowDbm() { return s_now ? s_now : g_settings.powerDbm; }
 
 bool peerDbm(uint8_t src, int8_t& dbm) {
-  const Link& l = s_link[src];
+  const Link& l = s_link.get(src);
   if (!l.ms || millis() - l.ms > KEEP_MS) return false;
   dbm = l.txDbm;
   return true;
@@ -117,14 +118,14 @@ void printStatus(Print& out) {
   out.printf("Power:     %d dBm now, max %d (adaptive, margin %u dB", nowDbm(), g_settings.powerDbm, g_settings.apcMarginDb);
   if (s_quiet != ADDR_NONE)
     out.printf("; full power: %s not heard for %lu s)\r\n", net::nodeLabel(s_quiet),
-               (unsigned long)((millis() - s_link[s_quiet].ms) / 1000));
+               (unsigned long)((millis() - s_link.get(s_quiet).ms) / 1000));
   else if (s_far != ADDR_NONE)
-    out.printf("; farthest %s, path loss %.0f dB, needs %d dBm)\r\n", net::nodeLabel(s_far), s_link[s_far].lossDb, s_need);
+    out.printf("; farthest %s, path loss %.0f dB, needs %d dBm)\r\n", net::nodeLabel(s_far), s_link.get(s_far).lossDb, s_need);
   else
     out.print("; no power reports heard yet)\r\n");
   // Could this net go faster? Margin at the farthest node with `set power`.
   if (s_far != ADDR_NONE) {
-    float loss = s_link[s_far].lossDb;
+    float loss = s_link.get(s_far).lossDb;
     out.print("Speed:     margin at full power to the farthest node:");
     for (uint8_t sf = 7; sf >= 5; sf--)
       out.printf(" SF%u %+.0f dB%s", sf, g_settings.powerDbm - loss - sensitivity(sf), sf == g_settings.sf ? " (now)" : "");

@@ -2,8 +2,8 @@
 
 [Back to the README](../README.md)
 
-LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S, RAK WisBlock:
-building and setting them up. Pins for every board are in [Wiring](wiring.md).
+LilyGO T-Beam, LilyGO T-Beam Supreme, Seeed XIAO ESP32-S3 + Wio-SX1262, Ebyte E22-400M22S, RAK WisBlock,
+Ebyte E77: building and setting them up. Pins for every board are in [Wiring](wiring.md).
 
 ## LilyGO T-Beam
 
@@ -111,3 +111,111 @@ an ESP32 board. The terminal is the nRF52840's own USB port: no safe mode button
 Tested: a RAK4630 on a RAK19007-type base with an L76K GPS in slot A (replacing Meshtastic) gets
 a GPS fix with PPS, joins a net of Heltecs, T-Beams and XIAOs, and keeps its settings over a
 reboot. The 1 W kit (`rak3401_1w`) has not been run on hardware yet.
+
+## Ebyte E77-400M22S (E77-400MBL-01 board, 70 cm only)
+
+Build `e77_400m`. The E77 is not an ESP32: it is an STM32WLE5 processor with the radio
+inside the same chip (the same radio as an SX1262), 410-510 MHz, up to 22 dBm. It joins a
+70 cm net of T-Beams and E22 boards like any other node. Like the E22 build it starts on
+`band 70cm`, refuses the other bands, and won't transmit until `set mycall` holds your call sign.
+
+The chip has 256 KB of flash and 64 KB of RAM, so this build leaves out voice, an OLED,
+Bluetooth (the chip has none, so no phone page except over USB) and firmware update over
+Bluetooth. The per-node tables behind `stats`, `pos`, `links` and adaptive power keep the 32
+most recently heard nodes; the net directory holds 120. Slots, hopping, time sync, texts and
+the manager role are the same as on every board.
+
+**Older and newer modules.** Ebyte changed the E77 around the start of 2024: newer modules
+(serial number 3202995 and up) have a TCXO, older ones a plain crystal. The firmware tries the
+TCXO first and then the crystal, and prints which one it found at boot
+(`boot: 32 MHz clock TCXO`). `none` means neither started: the board then runs on its internal
+clock, which is too loose to keep slot time.
+
+**Terminal:** the board's USB port, 115200 baud, as on the other boards. No safe-mode button.
+
+**GPS:** wire it as in [Wiring, E77](wiring.md#ebyte-e77-400m22s-on-the-e77-400mbl-01-board-70-cm-only).
+`set gps` takes the STM32 pin names (`set gps PB7 PB6 PB12` is the default).
+
+### Flashing
+
+The E77-400MBL-01 has no BOOT button (its buttons are 复位 = reset, 按键1 and 按键2), and the
+module doesn't bring out the chip's BOOT0 pin, so the very first flash goes in over SWD: the
+RST, SWC, SWD and GND pins at the left end of the top header. A Raspberry Pi 4 can do that with
+OpenOCD (no ST-Link needed), or an ST-LINK such as the one on an STM32F4-Discovery. After that, new
+versions go in over the USB cable with the `bootloader` command (below). Flashing replaces
+Ebyte's factory program for good.
+
+**First flash, with the ST-LINK on an STM32F4-Discovery (or any ST-LINK/V2 or V3).** The
+ST-LINK/V2 built into the Discovery board programs STM32WL chips with STM32CubeProgrammer
+(free from st.com), once its own firmware is brought up to date by the programmer.
+
+1. Take **both** jumpers off CN3 (ST-LINK/DISCOVERY, upper right). That cuts the Discovery's own
+   chip off, so the ST-LINK drives the SWD header instead. Keep them: putting them back makes it
+   a normal Discovery again.
+2. Wire the 6-pin SWD header CN2 (upper left; pin 1 is marked with a dot or square pad):
+
+   | Discovery CN2 | E77-400MBL-01 |
+   |---|---|
+   | pin 1 VDD_TARGET | VCC (bottom header, 2nd pin; only senses the voltage) |
+   | pin 2 SWCLK | SWC (top header, 2nd pin) |
+   | pin 3 GND | GND (top header, 4th pin) |
+   | pin 4 SWDIO | SWD (top header, 3rd pin) |
+   | pin 5 NRST | RST (top header, 1st pin) |
+   | pin 6 SWO | not used |
+
+3. Power: the Discovery's mini-USB to the PC, and the E77 on its own USB cable (it is not powered
+   from the Discovery). Antenna on.
+4. In STM32CubeProgrammer pick **ST-LINK**, Mode **Under reset**, Reset mode **Hardware reset**.
+   If it offers a firmware upgrade for the ST-LINK, take it (*Firmware upgrade* button), then
+   replug the Discovery.
+
+From the command line (`STM32_Programmer_CLI` is in the programmer's `bin` folder):
+
+    # 1. check the wiring, and read the read-protection level (RDP)
+    STM32_Programmer_CLI -c port=SWD mode=UR reset=HWrst -ob displ
+    # 2. only if RDP is not 0xAA: clear Ebyte's read protection. This ERASES THE WHOLE CHIP,
+    #    including Ebyte's factory program, which cannot be put back. Then replug the E77's USB.
+    STM32_Programmer_CLI -c port=SWD mode=UR reset=HWrst -ob RDP=0xAA
+    # 3. flash
+    STM32_Programmer_CLI -c port=SWD mode=UR reset=HWrst -w fh-tdma-e77_400m.bin 0x08000000 -v -rst
+
+**First flash, from a Raspberry Pi 4.** Wire four jumper wires, the E77 board powered from its
+own USB cable, its antenna on:
+
+| E77 top header (left end, next to the 3V3/VCC jumper) | Pi 4 header |
+|---|---|
+| RST (1st pin) | pin 18 (GPIO24) |
+| SWC (2nd pin) | pin 23 (GPIO11) |
+| SWD (3rd pin) | pin 22 (GPIO25) |
+| GND (4th pin) | pin 20 (GND) |
+
+Then on the Pi (nothing here stops other programs or needs a reboot):
+
+    sudo apt install -y openocd
+    git clone https://github.com/sf-hab/fh-tdma-lora ~/fh-e77
+    cd ~/fh-e77 && pio run -e e77_400m
+    # 1. check the wiring: should report an STM32WLE/WL5x
+    sudo openocd -f tools/e77-swd-pi4.cfg -c "init; exit"
+    # 2. clear Ebyte's read protection, if any (erases the whole chip), then unplug and
+    #    replug the E77's USB cable
+    sudo openocd -f tools/e77-swd-pi4.cfg -c "init; reset halt; stm32l4x unlock 0; exit"
+    # 3. flash
+    sudo openocd -f tools/e77-swd-pi4.cfg -c "program .pio/build/e77_400m/firmware.bin 0x08000000 verify reset exit"
+
+The terminal on the E77's USB port (115200) then shows `FH-TDMA ... starting`. The wires can come
+off afterwards.
+
+**Later versions, over USB.** Type `bootloader` in the E77's terminal: it restarts into the
+STM32's serial bootloader on the same USB port. Close the terminal and write the new file with
+either tool (both need the bootloader's even parity, which they set themselves):
+- **STM32CubeProgrammer** (free from st.com):
+  `STM32_Programmer_CLI -c port=COM72 br=115200 -w .pio\build\e77_400m\firmware.bin 0x08000000 -v -g 0x08000000`
+- **stm32flash** 0.7 or later: `stm32flash -b 115200 -w .pio\build\e77_400m\firmware.bin -v -g 0x0 COM72`
+
+Press 复位 (reset) to leave the bootloader without flashing. If the firmware ever doesn't start,
+flash it over SWD again as above.
+
+Saved settings live in the last 4 KB of flash. Both tools normally erase only the pages they
+write, so a new version keeps them; a full chip erase (or an unlock) clears them.
+
+Not run on hardware yet.

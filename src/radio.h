@@ -111,7 +111,11 @@ struct SweepStat {
   int32_t peak;      // highest reading
 };
 static const int SURVEY_PROBES = 6;   // 3 in the cell 850 downlink, then 3 paging
+#ifdef BAND_70CM_ONLY
+static const int SURVEY_MAX = CH70_COUNT;  // 400 MHz modules: the 10 channels of 70cm, no probes
+#else
 static const int SURVEY_MAX = 127 + SURVEY_PROBES;
+#endif
 float surveyProbeMHz(int i);
 int surveyChannels();                 // band channels swept (127, or 10 on 70 cm)
 int surveyProbes();                   // probes swept (0 on 70 cm)

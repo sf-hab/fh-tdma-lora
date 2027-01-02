@@ -7,6 +7,7 @@
 #include "settings.h"
 #include "terminal.h"
 #include <math.h>
+#include "idtable.h"
 
 namespace pos {
 
@@ -229,9 +230,9 @@ struct Heard {
   float rssi, snr;
   bool valid;
 };
-static Heard s_heard[256];
+static IdTable<Heard> s_heard;  // by node address (idtable.h)
 
-void forget() { memset(s_heard, 0, sizeof(s_heard)); }
+void forget() { s_heard.clear(); }
 
 static void fmtDist(char* b, size_t n, double m) {
   if (m < 1000) snprintf(b, n, "%.0f m", m);
@@ -241,7 +242,7 @@ static void fmtDist(char* b, size_t n, double m) {
 
 void onPacket(uint8_t src, const uint8_t* p, size_t plen, float rssi, float snr) {
   if (plen < PAYLOAD_LEN || src == 0xFF) return;
-  Heard& h = s_heard[src];
+  Heard& h = s_heard.at(src);
   decode(p, h.r);
   h.rxMs = millis();
   h.rssi = rssi;
@@ -305,7 +306,7 @@ void printBoard(Print& out) {
 const char* distanceLabel(uint8_t addr) {
   static char b[16];
   b[0] = 0;
-  const Heard& h = s_heard[addr];
+  const Heard& h = s_heard.get(addr);
   if (!h.valid || !s_meValid) return b;
   fmtDist(b, sizeof(b), distanceM(s_me.latE7, s_me.lonE7, h.r.latE7, h.r.lonE7));
   return b;
@@ -327,7 +328,7 @@ void printPos(Print& out) {
   int shown = 0;
   uint32_t now = millis();
   for (int a = 0; a < 256; a++) {
-    const Heard& h = s_heard[a];
+    const Heard& h = s_heard.get((uint8_t)a);
     if (!h.valid) continue;
     char d[16] = "-", b[8] = "-";
     if (s_meValid) {
