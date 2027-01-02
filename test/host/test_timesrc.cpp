@@ -495,7 +495,8 @@ int main() {
     homeTick(5 * 60 + 10, 0x08000000);
     CHECK(g_scoutStarts > sc0, "quiet portable didn't scout again within 5 min");
     // Now this node is the portable net's source: the other one has a worse ID.
-    homeTick(30, 0);
+    // It stays quiet 75-105 s after last hearing the better GPS source.
+    homeTick(110, 0);
     CHECK(timesrc::beaconing(), "not beaconing after the better GPS went quiet");
     sc0 = g_scoutStarts;
     homeTick(5 * 60 + 10, 0);

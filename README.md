@@ -21,7 +21,7 @@ utility, then open the phone terminal.
 Firmware for a frequency-hopped TDMA LoRa network: US 902-928 MHz under FCC Part 15.247,
 or the 33 cm and 70 cm amateur bands under Part 97. Time comes from GPS (PPS) where a
 node has it, and otherwise from a node the net chooses as its time source. Current
-version: **0.38.12**.
+version: **0.40.1**.
 
 | Board | Radio | PlatformIO env |
 |-------|-------|----------------|
@@ -129,7 +129,7 @@ pins to avoid for each board: [docs/wiring.md](docs/wiring.md).
 | LilyGO T3 LoRa32 V2.1 | GPIO34 | GPIO4 | GPIO39 | |
 | LilyGO T-Beam (all) | built in | built in | built in | nothing |
 | LilyGO T-Beam Supreme | built in | built in | built in | nothing |
-| XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | |
+| XIAO ESP32-S3 + Wio-SX1262 | GPIO44 (D7) | GPIO43 (D6) | GPIO1 (D0) | voice build: mic, amp, PTT on D1-D5, see below |
 | RAK4631 / RAK 1 W kit | slot A | slot A | slot A | nothing: GPS module in sensor slot A |
 | E22-400M22S + DevKitC | GPIO16 | GPIO17 | GPIO4 | E22: SCK 18, MISO 19, MOSI 23, NSS 5, NRST 27, BUSY 26, DIO1 33, RXEN 14, TXEN 13, 3.3 V |
 
@@ -147,6 +147,19 @@ Heltec V2 pin card.
 | GPIO6 ("13") | MAX98357A DIN (VIN 5V or 3V3; speaker on + and - only) |
 | GPIO20 ("17") | PTT button to GND |
 | GPIO1 ("33", the first one) / GPIO7 ("21") | GPS TX / GPS PPS |
+
+XIAO voice build (`xiao_s3_wio_voice`), same parts on the same I2S bus:
+
+| XIAO | Wire to |
+|---|---|
+| D3 (GPIO4) | mic SCK/BCLK and MAX98357A BCLK |
+| D4 (GPIO5) | mic WS/LRCL and MAX98357A LRC |
+| D1 (GPIO2) | mic SD/DOUT (L/R or SEL to GND, power from 3V3) |
+| D5 (GPIO6) | MAX98357A DIN (VIN 5V or 3V3; speaker on + and - only) |
+| D2 (GPIO3) | PTT button to GND |
+
+An SPH0645 mic works on the same pins with `audio mictype sph0645`. Full table, power pins
+and building tips: [Voice wiring](docs/wiring.md#voice-wiring-microphone-amplifier-and-push-to-talk).
 
 A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://github.com/sf-hab/fhtdma-pi)).
 
@@ -167,7 +180,7 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
 - **Time:** `set time auto` (default): a node's own GPS (PPS) when it has a fix, else the
   time beacons of the best source heard (GPS before free-running, then the lower ID), else
   the node becomes the source itself. Time sources hand over by themselves.
-- **Voice (Heltec V3):** Codec2 push-to-talk at 2400 (default), 1600 or 1200 bit/s.
+- **Voice (Heltec V3, XIAO voice build):** Codec2 push-to-talk at 2400 (default), 1600 or 1200 bit/s.
   The talker gets every slot while PTT is held.
 - **Bands:** `set band 915` (Part 15, default), `33cm` or `70cm` (Part 97: needs
   `set mycall`; identifies by CW and RTTY on a fixed frequency).
@@ -190,20 +203,25 @@ A node at a Raspberry Pi bridge needs only its USB cable ([fhtdma-pi](https://gi
 ### How a net forms (managed mode)
 
 1. A node that's synced and hopping **listens** for a manager beacon (`set listen`, default 20 s).
-2. If it hears none, it waits a random 1-5 frames and **starts the net as manager**
+2. If it hears none, it waits a random 1-20 frames and **starts the net as manager**
    with N = `set n` (default 8). Its beacon goes in frame position 0 of every frame.
 3. Other nodes hear the beacon and **join**: they send a JOIN with their ID and call sign in
-   a random free slot. The manager gives each a short address and one slot, and
-   acknowledges in its beacon. The slot map rides in the beacon, 4 entries at a time.
-4. When there are no free slots, the manager **doubles N**, announced 3 frames ahead.
+   a random free slot. The beacon says from which position on all slots are free, so one
+   beacon is enough to send it. The manager gives each a short address and one slot, and
+   acknowledges in its beacon and in directory packets, which it repeats during the frame
+   until it hears the new node in its slot. The slot map rides in the beacon, 4 entries at a time.
+4. When only an eighth of the slots are free (at least 2), the manager **doubles N**,
+   announced 3 frames ahead.
 5. Idle members send a small keepalive every 10 frames, and one right after a scout. A
    node silent for 45 frames (and at least 60 s) loses its slot.
 6. The manager names the 3 longest-joined nodes as **deputies** (never a board with
    `set portable on`). If beacons stop,
    deputy 1 takes over after 3 frames (deputy 2 after 6, deputy 3 after 9) with the
    same slot map, so nobody has to rejoin.
-7. If two managers hear each other, the one with the **lower ID** keeps the role and
-   the other rejoins. So that they do hear each other, a manager skips about 1 beacon
+7. If two managers hear each other, the one with the **bigger net** keeps the role (the
+   lower ID if they are the same size) and the other rejoins. Members don't move to a net
+   under half the size of their own. A manager that nobody has joined steps down as soon
+   as it hears a bigger net on the same time. So that they do hear each other, a manager skips about 1 beacon
    in 8 to listen and repeats its beacon in its own slot every 2nd frame. A deputy that
    took over only because it lost the manager for a moment hands the net back and stays
    a member. A portable board that is running the net hands it to a home deputy, and a

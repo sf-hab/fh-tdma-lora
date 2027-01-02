@@ -36,7 +36,19 @@ CH9102 chip can be grabbed by `brltty` (a Braille display driver): `sudo apt rem
   without one, or with 32-bit Raspberry Pi OS, use the scripts below (or run the utility from
   source, see its README). Same steps as on Windows: [setup utility](setup-utility.md).
 - **`./upload_all.sh`** builds the firmware and flashes every board at once (installs
-  PlatformIO the first time). See Build and flash in the [README](../README.md).
+  PlatformIO the first time). See Build and flash in the [README](../README.md). If one
+  board type's build fails, its boards are left out and the rest are still flashed; the
+  end of the run lists the boards that were NOT flashed.
+
+**RAK boards on a Raspberry Pi.** PlatformIO's nRF52 platform asks for a GCC ARM toolchain
+(7.2) that has no package for ARM Linux, so a plain `pio run -e rak4631` on a Pi stops with
+"Could not find the package with 'platformio/toolchain-gccarmnoneeabi' requirements".
+`upload_all.sh` works round it on a Pi by taking the newer GCC 9.3 toolchain for RAK builds
+(the PC builds keep 7.2). To do the same by hand:
+`export FHTDMA_NRF52_TOOLCHAIN=platformio/toolchain-gccarmnoneeabi@~1.90301.0` before
+`pio run`. This needs 64-bit Raspberry Pi OS. If the RAK build still fails on the Pi, flash
+RAK boards from a PC with the setup utility or `upload_all.ps1`, and leave them out on the Pi
+with `-p` for the other ports.
 
 ## Run the net from the command line
 
