@@ -187,6 +187,17 @@ void syncFromPps(int64_t utcUs, int64_t local) {
   if (g_settings.timeMode == TimeMode::Gps || autoFrom(Src::Pps)) applyOffset(utcUs - local, local, timing::SyncPps);
 }
 
+// Apply the last PPS edge again, just after switching to PPS as the source: the
+// edges that came while another source was in use weren't applied.
+void syncFromLastPps() {
+  if (s_ppsLocal < 0 || !(g_settings.timeMode == TimeMode::Gps || autoFrom(Src::Pps))) return;
+  portENTER_CRITICAL(&s_mux);
+  int64_t last = s_lastSyncLocal;
+  portEXIT_CRITICAL(&s_mux);
+  if (last >= s_ppsLocal) return;  // already has it
+  applyOffset(s_ppsUtc - s_ppsLocal, s_ppsLocal, timing::SyncPps);
+}
+
 bool ppsFresh() { return s_ppsLocal >= 0 && s_ppsRun >= 3 && localUs() - s_ppsLocal < 3500000; }
 int64_t ppsUtcAt(int64_t local) { return s_ppsUtc + (local - s_ppsLocal); }
 
@@ -209,16 +220,33 @@ bool synced() {
     case TimeMode::Auto:
       if (s_src == Src::Self) return true;
       if (s_src == Src::None) return false;
-      if (s_src == Src::Beacon)
-        // Beacons every SYNC_PERIOD slots (3.8 s). Rides out a source's ~10 s CW/RTTY ID,
-        // and once the rate is learned, the gap while another node takes over as source.
-        return syncAgeMs() < (s_rateSamples >= LOCK_SAMPLES ? 60000u : 25000u);
       break;
   }
-  // PPS: once the crystal's rate is learned (about 30 PPS edges), keep slot
-  // timing through PPS gaps of up to 2 minutes: a few ppm of residual error
-  // is a few hundred us, well inside the G/2 = 2.5 ms budget.
-  return syncAgeMs() < (s_rateSamples >= 30 ? 120000u : 3000u);
+  return syncAgeMs() < holdMs();
+}
+
+// How long synced() lasts after the last sync, for the current source.
+// Beacons come every SYNC_PERIOD slots (3.8 s). Before the crystal's rate is
+// learned, 25 s rides out a source's ~10 s CW/RTTY ID. Once it is learned, as
+// long as timesrc.cpp holds a lost GPS source's time (GPS_HOLD_MS, 10 min, plus
+// its random takeover wait): a board that misses the source's beacons for a
+// minute or two (out of its reach, everyone else still heard) stays on the net
+// instead of dropping off and rejoining. With the learned rate a crystal drifts
+// about 1 ms in 15 min (GPS_HOLD_MS), so under 1 ms in that time.
+// PPS: once the rate is learned (about 30 PPS edges), keep slot timing through
+// PPS gaps of up to 2 minutes: a few ppm of residual error is a few hundred us,
+// well inside the G/2 = 2.5 ms budget.
+uint32_t holdMs() {
+  if (s_src == Src::Beacon && g_settings.timeMode == TimeMode::Auto)
+    return s_rateSamples >= LOCK_SAMPLES ? 11u * 60u * 1000u : 25000u;
+  return s_rateSamples >= 30 ? 120000u : 3000u;
+}
+
+uint32_t holdLeftMs() {
+  if (g_settings.timeMode == TimeMode::Local || autoFrom(Src::Self)) return UINT32_MAX;
+  if (!synced()) return 0;
+  uint32_t age = syncAgeMs(), hold = holdMs();
+  return age < hold ? hold - age : 0;
 }
 
 }  // namespace timebase

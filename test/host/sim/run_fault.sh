@@ -25,7 +25,7 @@ if [ ! -f "$tbl" ]; then
 fi
 CXX=${CXX:-g++}
 FLAGS="-O2 -std=gnu++17 -w -I$here -I$here/../tb -I$here/.. -I$here/../../../include -I$here/../../../src"
-srcs="$(ls fnode_n*.cpp) $tbl $here/sim_fault.cpp $here/../../../src/packet.cpp"
+srcs="$(ls fnode_n*.cpp) $tbl $here/sim_fault.cpp $here/../../../src/packet.cpp $here/../../../src/timing.cpp"
 jobs=$(nproc 2>/dev/null || echo 4)
 newest=$(ls -t "$here/node_fault.inc" "$here/simfault.h" "$here/sim_fault.cpp" "$here"/../../../src/net.cpp "$here"/../../../src/timesrc.cpp \
   "$here"/../../../src/timebase.cpp "$here"/../../../src/hopseq.cpp "$here"/../../../src/*.h "$here"/../../../include/config.h | head -1)
@@ -33,6 +33,6 @@ for f in $srcs; do
   o=$(basename "$f" .cpp).o
   if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$newest" -nt "$o" ]; then echo "$f"; fi
 done | xargs -r -P "$jobs" -I{} sh -c 'f={}; '"$CXX $FLAGS"' -c "$f" -o "$(basename "$f" .cpp).o"'
-$CXX fnode_n*.o fnodes_table.o sim_fault.o packet.o -o sim_fault -lcrypto
+$CXX fnode_n*.o fnodes_table.o sim_fault.o packet.o timing.o -o sim_fault -lcrypto
 [ "$1" = "build" ] && exit 0
 exec ./sim_fault "$@"
