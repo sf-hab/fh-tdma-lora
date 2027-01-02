@@ -9,9 +9,10 @@ this firmware for every board. On Linux, see [Linux and Raspberry Pi](linux.md) 
 `dialout` group).
 Download, instructions and source: https://github.com/sf-hab/fhtdma-install
 
-A new release of the utility appears there within about 6 hours of a new firmware
-version (`FW_VERSION` in `include/config.h`) reaching `main`; the release notes name the
-firmware version it carries.
+A new firmware version (`FW_VERSION` in `include/config.h`) reaching `main` does not make a
+release by itself: a release of the utility is made only for a version the maintainer has
+tested and marked ready, so the newest firmware on `main` may not have one yet. The release
+notes name the firmware version and commit it carries.
 
 The utility flashes the ESP32 boards it lists: Heltec V3 and V2, LilyGO T3 and T-Beam (915 and
 433 MHz), XIAO ESP32-S3 + Wio-SX1262, the E22 board and, from release setup-0.38.0 on, the
