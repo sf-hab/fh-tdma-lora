@@ -13,6 +13,8 @@ int64_t nowUs();                   // network time
 int64_t toNetwork(int64_t local);  // convert a local timestamp
 
 bool synced();
+uint32_t holdMs();                 // how long synced() lasts after a sync (current source)
+uint32_t holdLeftMs();             // until synced() ends without another sync (UINT32_MAX: never)
 uint32_t syncAgeMs();
 int64_t lastCorrectionUs();        // last sync error against the predicted time
 int32_t ratePpb();                 // learned crystal rate error (ppb), used between syncs
@@ -31,6 +33,7 @@ void syncFromBeacon(int64_t remoteUs, int64_t localUs);
 // captured at localUs. Used in time mode gps, and in auto when the source is Pps;
 // always remembered for ppsFresh / ppsUtcAt.
 void syncFromPps(int64_t utcUs, int64_t localUs);
+void syncFromLastPps();           // apply the last PPS edge (just switched to PPS)
 bool ppsFresh();                   // 3+ PPS edges whole seconds apart, the last one under 3.5 s ago
 int64_t ppsUtcAt(int64_t local);   // UTC at a local time, from the last PPS edge
 // Whole seconds taken off the GPS's UTC: a u-blox that hasn't yet received the
