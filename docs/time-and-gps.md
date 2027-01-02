@@ -34,6 +34,16 @@ free-running one, and between two of the same kind the lower permanent ID wins.
   hold its time for up to 10 minutes meanwhile and follow only a GPS source, so a node
   without GPS never splits a GPS net onto free-running time. The node sending the net's
   time beacons doesn't scout (unless it is a manager alone).
+- Followers stay in the net while they hold time: once a node has learned its crystal's
+  error from the beacons (`status` shows `locked`), it keeps its slots for up to 11
+  minutes without hearing a time beacon. Before that it keeps them for 25 s.
+- A node on its own GPS that loses PPS for 10 s follows the net's GPS source (the node
+  sending GPS time beacons), if it has heard one in the last 25 s, instead of starting a
+  free-running source. When its PPS comes back and agrees with the net's time, it goes
+  back to its own GPS without a time step. A GPS source that loses PPS holds its time for
+  2 minutes, then goes on as the free-running source with that same time; when its PPS
+  comes back and agrees with the net's time it is a GPS source again, with no handover
+  and no rejoin.
 - The net moves from free-running time to UTC by a GPS handover, so it doesn't matter
   that nodes came up before any GPS locked:
   - a node that gets its own GPS fix sends UTC in two time beacons in its own slots, and
@@ -185,7 +195,8 @@ microseconds. `gps` shows whether data, a fix and PPS pulses are coming in. PPS 
 pulses once the receiver has a fix (on the NEO-6M the module's LED blinks with it), and
 `auto` uses a node's own GPS after 3 steady pulses. The clock is slewed towards each
 edge and learns the crystal's error, so it keeps slot timing through PPS gaps of up to
-2 minutes.
+2 minutes. A node that isn't the net's time source doesn't wait that long: it follows
+the net's GPS source after 10 s without PPS, as above.
 
 ## GPS noise that prevents a fix
 

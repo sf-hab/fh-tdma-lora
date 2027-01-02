@@ -52,6 +52,7 @@ static uint32_t s_betterGpsHold = BETTER_GPS_HOLD_MS;
 // beacons the net follows. A scout compares other nets' sources with it.
 static uint32_t s_netGpsId = 0;
 static uint32_t s_netGpsMs = 0;
+static uint8_t s_netGpsAddr = 0xFF;
 static volatile int s_handoverLeft = 0;   // own GPS handover: beacons still to send
 static volatile bool s_handoverDone = false;
 static const int HANDOVER_OWN = 2;     // follower: handover beacons in its own slots
@@ -111,6 +112,7 @@ void begin() {
   s_betterGpsMs = 0;
   s_netGpsId = 0;
   s_netGpsMs = 0;
+  s_netGpsAddr = 0xFF;
   s_handoverLeft = 0;
   s_handoverDone = false;
   s_relayLeft = 0;
@@ -142,12 +144,26 @@ static void stepped(const char* why) {
 }
 
 static void goGps() {
+  // From following a source with a better ID (ours was the better GPS source's
+  // follower while our PPS was gone, or the net's source went free-running on a
+  // short GPS loss of its own): stay quiet as if we had just heard it, so we
+  // don't send time beacons in the same sync slots as it. Once it is quiet for
+  // the hold (it didn't get GPS back), we beacon GPS time and the net takes it
+  // with no step (the times agree).
+  if (s_st == St::Follow && s_id && better(KIND_GPS, s_id, KIND_GPS, myId())) {
+    s_betterGpsMs = s_heardMs ? s_heardMs : 1;
+    s_betterGpsHold = BETTER_GPS_HOLD_MS + (uint32_t)random(0, BETTER_GPS_JITTER_MS);
+    s_netGpsId = s_id;
+    s_netGpsMs = s_betterGpsMs;
+    s_netGpsAddr = s_addr;
+  }
   int64_t local = timebase::localUs();
   bool had = timebase::synced();
   int64_t err = timebase::ppsUtcAt(local) - timebase::toNetwork(local);
   bool step = !had || err > STEP_US || err < -STEP_US;
   if (step) timebase::reset();
   timebase::setSource(timebase::Src::Pps);
+  timebase::syncFromLastPps();  // from free-running, the last sync may be minutes old
   s_st = St::Gps;
   s_takeoverAt = 0;
   s_handoverLeft = 0;
@@ -168,6 +184,32 @@ static void goFree(const char* why) {
   s_annLeft = 0;
   s_annDone = false;
   terminal::printAsync("* %s: this node is the net's time source (free-running), sending time beacons", why);
+}
+
+// On our own GPS but quiet (the net follows a better GPS source) and our PPS has
+// gone: follow that source's beacons on the time we have, with no step. Going
+// free-running instead would make this board a second time source, and when its
+// PPS came back it would move "the net" to GPS time with a clock reset and a
+// rejoin, though the net never followed it. Back on our own GPS once the PPS is
+// steady again and agrees with the net (St::Follow).
+static void followNetGps() {
+  timebase::setSource(timebase::Src::Beacon);  // keeps the time we have
+  s_st = St::Follow;
+  s_kind = KIND_GPS;
+  s_id = s_netGpsId;
+  s_addr = s_netGpsAddr;
+  s_heardMs = s_netGpsMs;
+  s_takeoverAt = 0;
+  s_handoverLeft = 0;
+  s_handoverDone = false;
+  s_relayLeft = 0;
+  s_relayDone = false;
+  s_annLeft = 0;
+  s_annDone = false;
+  if (s_addr == 0xFF)
+    terminal::printAsync("* GPS PPS lost: following the net's GPS time source (ID %08lX)", (unsigned long)s_id);
+  else
+    terminal::printAsync("* GPS PPS lost: following %s's GPS time beacons", net::nodeLabel(s_addr));
 }
 
 static void follow(uint8_t kind, uint32_t id, uint8_t addr, int64_t remote, int64_t rxLocal, const char* why) {
@@ -278,6 +320,16 @@ static void gpsSecondsCheck(int64_t remote, int64_t rxLocal, uint8_t addr, uint3
 // node on a net of its own. Our GPS whole seconds ahead (no leap-second count
 // yet): take those seconds off, and the next PPS edge agrees. Any other
 // difference: stay on the net's time; its source corrects itself in time.
+// Our GPS time and the net's time agree to within a step, whatever the net's
+// source: a net on a free-running source that was itself on GPS a few minutes
+// ago. No leap-second or 1 s checks (gpsAgreesWithNet): a free-running net from
+// a cold start is on any time at all.
+static bool gpsMatchesNet() {
+  int64_t local = timebase::localUs();
+  int64_t err = timebase::ppsUtcAt(local) - timebase::toNetwork(local);
+  return err <= STEP_US && err >= -STEP_US;
+}
+
 static bool gpsAgreesWithNet(uint32_t now) {
   int64_t local = timebase::localUs();
   int64_t err = timebase::ppsUtcAt(local) - timebase::toNetwork(local);  // ours minus the net's
@@ -437,6 +489,13 @@ void loop() {
           if (gpsAgreesWithNet(now)) goGps();  // same UTC: no step
           break;
         }
+        // The net's free-running time is still GPS time (its source lost GPS a
+        // short while ago): back on our GPS with no step; the net takes our GPS
+        // beacons as a better source, again with no step.
+        if (gpsMatchesNet()) {
+          goGps();
+          break;
+        }
         if (!s_handoverLeft) {
           s_handoverLeft = HANDOVER_OWN;
           if (sayIt) terminal::printAsync("* GPS locked while the net runs on free-running time: announcing UTC in my next slots");
@@ -457,7 +516,16 @@ void loop() {
       }
       break;
     case St::Gps:
-      if (!havePps && !timebase::synced()) goFree("GPS time lost");
+      if (!havePps) {
+        if (ppsGone && !beaconing() && s_netGpsId && ago(s_netGpsMs, LOST_MS)) {
+          followNetGps();
+          break;
+        }
+        // The net's time source (or nobody to follow): go free-running on the time
+        // we have before the hold runs out, so the slots never stop (net.cpp drops
+        // its schedule the moment synced() goes false).
+        if (timebase::holdLeftMs() < 5000) goFree("GPS time lost");
+      }
       break;
     case St::Free:
       if (s_relayDone) {  // passed on: follow that source, on its time
@@ -466,6 +534,12 @@ void loop() {
       }
       if (s_handoverDone) {
         finishHandover();
+        break;
+      }
+      // Our own GPS back while we are the net's source, and our free-running time
+      // is still GPS time (a short GPS loss): back on GPS with no step for anyone.
+      if (havePps && !s_relayLeft && !s_handoverLeft && gpsMatchesNet()) {
+        goGps();
         break;
       }
       // Our own GPS locked while we are the net's source: announce UTC in our
@@ -502,6 +576,7 @@ void onBeacon(uint8_t srcAddr, const uint8_t* p, size_t plen, int64_t rxLocal) {
           if (!ago(s_netGpsMs, LOST_MS) || id == s_netGpsId || better(KIND_GPS, id, KIND_GPS, s_netGpsId)) {
             s_netGpsId = id;
             s_netGpsMs = now;
+            s_netGpsAddr = srcAddr;
           }
         }
       }
